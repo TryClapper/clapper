@@ -47,7 +47,7 @@ sound effects.
 
 Acme, a made-up payments product (1:09). It has a voice-over and a style this edition doesn't. Click to watch.
 
-[![Watch the Acme launch video](media/acme-meet.jpg)](https://tryclapper.co/examples/acme-meet.mp4)
+[![Watch the Acme launch video](https://tryclapper.co/examples/acme-meet.jpg)](https://tryclapper.co/examples/acme-meet.mp4)
 
 ## Two ways in
 
