@@ -11,7 +11,7 @@ styles; keep the two in step.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Final
 
 AUTO: Final = "auto"
@@ -42,6 +42,8 @@ class Style:
     """the products it fits, for the story writer"""
     parts: tuple[Part, ...]
     lengths: tuple[str, ...]
+    rules: str = ""
+    """the style's own rules for the story writer, beyond its parts' hints"""
 
 
 def _problem_parts(callback: bool, opening: str, callback_hint: str) -> tuple[Part, ...]:
@@ -51,11 +53,31 @@ def _problem_parts(callback: bool, opening: str, callback_hint: str) -> tuple[Pa
             "product",
             "Product",
             0.46,
-            hint="the product fixes it on one concrete example, then at scale (one or more scenes)",
+            hint="the product fixes it on one concrete example, then at scale (one or more scenes). Other "
+            "features can show up inside that example wherever they really happen in it (the deal it set up "
+            "gets its emails synced, the report counts it), so one example carries several features",
         ),
+        Part("rest", "The rest", 0.0, required=False, hint=REST_HINT, feature_hint=REST_FEATURE_HINT),
         Part("callback", "Callback", 0.14, required=callback, hint=callback_hint),
         Part("end", "End", 0.14, hint="the logo and the call to action"),
     )
+
+
+REST_HINT: Final = (
+    "the product's other features or product lines that the main example didn't already show, one quick "
+    "beat each (its name and one result, about 1.5 s each, each line naming it), ending on one line that "
+    "they're all in one place in the product. In a 30-40 s video it comes in whenever the site offers more "
+    "than the main feature; leave it out only when the product does one thing or the main example already "
+    "showed them all. How the middle splits between the main feature and the rest is the story's call: "
+    "more of one, less of the other, no fixed seconds"
+)
+REST_FEATURE_HINT: Final = "leave this part out: a video about one feature never tours the others"
+
+
+CRAFT: Final[dict[str, str]] = {}
+"""The paid story writer's own notes: ``pain`` (every length), ``short`` (30-40 s problem videos) and each
+style's rules by id. The free edition's writer gets its own from Clapper (``oss-skill/story.md``)."""
+
 
 
 ALL_LENGTHS: Final = ("short", "medium", "long")
@@ -76,6 +98,7 @@ STYLES: Final[dict[str, Style]] = {
                 "optional: the same failure cards come back, caught by the product",
             ),
             ALL_LENGTHS,
+            rules=CRAFT.get("pile", ""),
         ),
         Style(
             "tangle",
@@ -125,6 +148,14 @@ CHOICES: Final = (AUTO, *STYLES)
 WHOLE_VIDEO: tuple[str, ...] = ()
 """Formats that shape the whole video (not a problem scene the writer picks for "Hook, problem, fix")."""
 
+SCENES_AT_LEAST: dict[tuple[str | None, str], int] = {}
+"""A part a blank story splits into at least this many scenes (by style and part; else one, or two for a
+"feature" part)."""
+
+SCENE_COUNTS: dict[str, dict[str, str]] = {}
+"""How many scenes the writer is asked for in a style whose parts need more than the usual count (a Day
+video has a scene per moment), by length."""
+
 PROBLEM_STYLES: Final = tuple(k for k in STYLES if k not in WHOLE_VIDEO)
 """What the writer picks from for "Hook, problem, fix"."""
 
@@ -164,14 +195,34 @@ def min_seconds(style: str | None) -> int:
     return MIN_SECONDS[lengths_for(style)[0]]
 
 
-def parts_for(style: str | None) -> tuple[Part, ...]:
+SHORT_PROBLEM_SHARES: Final = {"opening": 0.18, "product": 0.48, "rest": 0.20, "end": 0.14}
+"""A short (30-40 s) problem-style video: the hook and problem in about 6-7 s (the user's call, 2026-11-22:
+9 s of problem in a 30 s video left the features rushed), the main feature as the hero, then the rest of
+the product one quick beat each, ending on "all in one place" (the user's call, 2026-11-25: the Pipeline
+CRM video spent 19 s on one feature and left its other product lines to an unspoken line on the end card).
+A short video has no callback: its seconds go to the rest. Medium and long keep the standard split (their
+tour of other products is in the skill)."""
+
+
+def parts_for(style: str | None, length: str | None = None) -> tuple[Part, ...]:
     """The parts a story in ``style`` is made of (``None`` or ``legacy``: the old five beats; ``auto``: the
-    problem-scene parts, the run picking which problem style)."""
+    problem-scene parts, the run picking which problem style). With ``length`` "short", a problem style
+    keeps its opening brief, tours the rest of the product and has no callback
+    (:data:`SHORT_PROBLEM_SHARES`); a longer one has no "rest" part (its tour is in the skill). Without a
+    length: every part a story may use."""
     if style in STYLES:
-        return STYLES[style].parts
-    if style == AUTO:
-        return PROBLEM_PARTS
-    return LEGACY_PARTS
+        parts = STYLES[style].parts
+    elif style == AUTO:
+        parts = PROBLEM_PARTS
+    else:
+        return LEGACY_PARTS
+    if length == "short" and (style == AUTO or style in PROBLEM_STYLES):
+        parts = tuple(
+            replace(p, share=SHORT_PROBLEM_SHARES[p.id]) for p in parts if p.id in SHORT_PROBLEM_SHARES
+        )
+    elif length is not None:
+        parts = tuple(p for p in parts if p.id != "rest")
+    return parts
 
 
 def lengths_for(style: str | None) -> tuple[str, ...]:
@@ -202,8 +253,16 @@ def writer_brief(style: str, length: str, kind: str = "product") -> str:
         lines += [
             f"- {p.id} ({p.label}{'' if p.required else ', optional'}): "
             + (p.feature_hint if feature and p.feature_hint else p.hint)
-            for p in s.parts
+            for p in parts_for(s.id, length)
         ]
+        if s.rules:
+            lines += [
+                f"\nThe {s.name} style's own rules (they win over any general rule they contradict):",
+                s.rules,
+            ]
+        lines += ["", CRAFT["pain"]] if "pain" in CRAFT else []
+        if length == "short" and s.id in PROBLEM_STYLES and "short" in CRAFT:
+            lines += ["", CRAFT["short"]]
         return "\n".join(lines)
     lines = [
         "The person chose a hook, problem, fix video and left how the problem is shown to you. Research what "
@@ -213,5 +272,14 @@ def writer_brief(style: str, length: str, kind: str = "product") -> str:
     ]
     for s in (STYLES[k] for k in PROBLEM_STYLES):
         lines.append(f'\n"{s.id}": {s.name}. {s.blurb} Fits {s.fits}. Parts:')
-        lines += [f"- {p.id} ({p.label}{'' if p.required else ', optional'}): {p.hint}" for p in s.parts]
+        lines += [
+            f"- {p.id} ({p.label}{'' if p.required else ', optional'}): "
+            + (p.feature_hint if kind == "feature" and p.feature_hint else p.hint)
+            for p in parts_for(s.id, length)
+        ]
+        if s.rules:
+            lines.append(f"Its own rules: {s.rules}")
+    lines += ["", CRAFT["pain"]] if "pain" in CRAFT else []
+    if length == "short" and "short" in CRAFT:
+        lines += ["", CRAFT["short"]]
     return "\n".join(lines)

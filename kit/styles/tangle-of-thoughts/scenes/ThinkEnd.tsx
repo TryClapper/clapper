@@ -4,6 +4,7 @@ import { CircleCheck, Clock3 } from "lucide-react";
 import { SceneShell } from "../lib/SceneShell";
 import { ease, enter } from "../lib/motion";
 import { brand } from "../lib/spec";
+import { ROLE, TYPE, headAt } from "../lib/house";
 import { Glow } from "../lib/fx";
 import { BrandMark, CtaBackdrop } from "../lib/handoff";
 import { QUESTION, QuestionCard, THOUGHTS, TH_EDGES, TH_H, ThoughtCard, bend, cubicAt, cubicD, thC } from "../lib/thoughts";
@@ -18,7 +19,9 @@ const LATER = new Set([5, 7]);
 const COL = (i: number) => ({ x: 170, y: 262 + ORDER.indexOf(i) * 78 });
 const DEC = { x: 1180, y: 430, w: 600, h: 250 };
 
-export const ThinkEnd: React.FC<{ decision: string; why: string; meta: string }> = ({ decision, why, meta }) => {
+// Every word is a prop or shared: `decisionLabel` (the decision card's tag, names the product), `later` (the parked
+// thoughts' pill), `decision`, `why`, `meta`.
+export const ThinkEnd: React.FC<{ decision: string; why: string; meta: string; decisionLabel: string; later: string }> = ({ decision, why, meta, decisionLabel, later: laterWord }) => {
   const f = useCurrentFrame();
   const { fps } = useVideoConfig();
   const out = ease(f, T.out[0], T.out[1], 0, 1);
@@ -55,7 +58,7 @@ export const ThinkEnd: React.FC<{ decision: string; why: string; meta: string }>
           return (
             <ThoughtCard key={i} i={i} x={p.x} y={p.y} opacity={Math.min(1, q * 1.6)} scale={0.85 + 0.15 * q} ok={ok} out={later}
               badge={ok > 0 ? <span style={{ display: "inline-flex", opacity: ok, transform: `scale(${0.5 + 0.5 * ok})` }}><CircleCheck size={20} color={brand.pass} /></span>
-                : later > 0 ? <span style={{ display: "inline-flex", alignItems: "center", gap: 6, marginLeft: 4, background: brand.tint, color: brand.muted, borderRadius: 999, padding: "3px 10px", fontSize: 15, fontWeight: 700, opacity: later }}><Clock3 size={14} />later</span> : undefined} />
+                : later > 0 ? <span style={{ display: "inline-flex", alignItems: "center", gap: 6, marginLeft: 4, background: brand.tint, color: brand.muted, borderRadius: 999, padding: "3px 10px", ...ROLE.uiStrong, fontSize: 15, opacity: later }}><Clock3 size={14} />{laterWord}</span> : undefined} />
           );
         })}
         <QuestionCard shown={QUESTION.length} frame={f} opacity={Math.min(1, enter(f, fps, 0) * 1.6)} />
@@ -63,14 +66,14 @@ export const ThinkEnd: React.FC<{ decision: string; why: string; meta: string }>
         <Glow x={DEC.x + DEC.w / 2} y={DEC.y + DEC.h / 2} r={380} color={`${brand.pass}26`} frame={f} p={dq} />
         {f >= T.decision && (
           <div style={{ position: "absolute", left: DEC.x, top: DEC.y, width: DEC.w, height: DEC.h, borderRadius: 26, background: "#fff", boxShadow: `0 0 0 2px ${brand.pass}, 0 40px 80px -36px rgba(31,30,29,0.5)`,
-            fontFamily: brand.font, color: brand.fg, padding: "28px 34px", boxSizing: "border-box", opacity: Math.min(1, dq * 1.5), transform: `scale(${0.85 + 0.15 * dq})`, transformOrigin: "left center" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 10, fontFamily: brand.mono, fontSize: 15, fontWeight: 700, color: brand.passDark, letterSpacing: 1 }}><BrandMark size={22} color={brand.fg} />DECISION · THOUGHT THROUGH WITH CLAUDE</div>
-            <div style={{ fontSize: 64, fontWeight: 800, letterSpacing: -2.2, marginTop: 14 }}>{decision}</div>
+            ...ROLE.ui, color: brand.fg, padding: "28px 34px", boxSizing: "border-box", opacity: Math.min(1, dq * 1.5), transform: `scale(${0.85 + 0.15 * dq})`, transformOrigin: "left center" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, ...ROLE.label, fontSize: 15, color: brand.passDark }}><BrandMark size={22} color={brand.fg} />{decisionLabel}</div>
+            <div style={{ ...headAt(TYPE.headline.fontSize), marginTop: 14 }}>{decision}</div>
             <div style={{ fontSize: 21, color: brand.muted, marginTop: 8, lineHeight: 1.4 }}>{why}</div>
           </div>
         )}
         {f >= T.title && (
-          <div style={{ position: "absolute", left: DEC.x, top: DEC.y + DEC.h + 26, fontFamily: brand.font, fontSize: 19, fontWeight: 600, color: brand.muted, opacity: ease(f, T.title, T.title + 12, 0, 1) }}>{meta}</div>
+          <div style={{ position: "absolute", left: DEC.x, top: DEC.y + DEC.h + 26, ...ROLE.ui, fontSize: 19, color: brand.muted, opacity: ease(f, T.title, T.title + 12, 0, 1) }}>{meta}</div>
         )}
       </div>
     </SceneShell>

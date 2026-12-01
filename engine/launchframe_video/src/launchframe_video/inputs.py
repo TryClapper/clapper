@@ -172,6 +172,41 @@ def brand_from_capture(info: dict[str, Any]) -> dict[str, str]:
     return {"background": background, "text": text, "accent": accent, "font": font}
 
 
+def _luma(hex_: str) -> float:
+    r, g, b = (int(hex_[i : i + 2], 16) / 255 for i in (1, 3, 5))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def fit_logo_to_background(path: Path, background: str, accent: str, text: str) -> str | None:
+    """A white logo (made for a dark header) on a light video background would vanish: colour it in the
+    site's accent (else its text colour), keeping its shape. Returns the colour used, or None (left as is:
+    a logo with colour in it, or a background dark enough for it)."""
+    from PIL import Image
+
+    if _luma(background) < 0.6:
+        return None
+    try:
+        with Image.open(path) as im:
+            rgba = im.convert("RGBA")
+    except (OSError, ValueError):  # not a picture we can read: leave it as it is
+        return None
+    import numpy as np
+
+    a = np.asarray(rgba).reshape(-1, 4).astype(int)
+    px = a[a[:, 3] > 128][:, :3]
+    if len(px) < 50:
+        return None
+    light = (px.min(axis=1) > 215) & (px.max(axis=1) - px.min(axis=1) < 30)
+    if float(light.mean()) < 0.9:
+        return None
+    ink = accent if _luma(accent) < 0.45 else text if _luma(text) < 0.45 else "#111111"
+    r, g, b = (int(ink[i : i + 2], 16) for i in (1, 3, 5))
+    solid = Image.new("RGBA", rgba.size, (r, g, b, 255))
+    solid.putalpha(rgba.getchannel("A"))
+    solid.save(path)
+    return ink
+
+
 def finish_fetch(run_dir: Path, summary: str, fonts: list[str] | None = None) -> dict[str, Any]:
     """Read the capture written under ``inputs/out/capture`` into the draft: brand and logo."""
     draft = load_draft(run_dir) or {}
@@ -189,6 +224,11 @@ def finish_fetch(run_dir: Path, summary: str, fonts: list[str] | None = None) ->
     if draft.get("logo") is None and logo.is_file() and not logo.is_symlink():
         shutil.copyfile(logo, inputs_dir(run_dir) / "logo.png")
         draft["logo"] = {"file": "logo.png", "source": "site"}
+        b = draft["brand"]
+        mark = inputs_dir(run_dir) / "logo.png"
+        ink = fit_logo_to_background(mark, b["background"], b["accent"], b["text"])
+        if ink:
+            draft["logo"]["recoloured"] = ink
     settle_font(draft, fonts or [])
     save_draft(run_dir, draft)
     return draft
@@ -498,7 +538,14 @@ def remove_screenshot(run_dir: Path, sid: str) -> dict[str, Any]:
     return draft
 
 
-def add_scene_image(run_dir: Path, data: bytes, kind: str) -> dict[str, Any]:
+def _sha(data: bytes) -> str:
+    """A short fingerprint of an upload's bytes."""
+    import hashlib
+
+    return hashlib.sha256(data).hexdigest()[:16]
+
+
+def add_scene_image(run_dir: Path, data: bytes, kind: str, *, for_story: bool = False) -> dict[str, Any]:
     """Keep an image the person will attach to a story scene: ``product`` (a screen of their product, a
     reference the video redesigns) or ``other`` (shown as it is: a press quote, a chart). Returns the
     image (``id``, ``kind``, ``file``); the story's scenes refer to it by id."""
@@ -515,7 +562,9 @@ def add_scene_image(run_dir: Path, data: bytes, kind: str) -> dict[str, Any]:
     d = inputs_dir(run_dir) / "scenes"
     d.mkdir(parents=True, exist_ok=True)
     (d / f"{iid}.{ext}").write_bytes(data)
-    image = {"id": iid, "kind": kind, "file": f"scenes/{iid}.{ext}"}
+    image: dict[str, Any] = {"id": iid, "kind": kind, "file": f"scenes/{iid}.{ext}", "sha": _sha(data)}
+    if for_story:
+        image["forStory"] = True  # added before the story: the writer places it
     images.append(image)
     save_draft(run_dir, draft)
     return image
@@ -527,7 +576,9 @@ def remove_scene_image(run_dir: Path, iid: str) -> dict[str, Any]:
     keep = []
     for im in draft.get("sceneImages", []):
         if im["id"] == iid:
-            (inputs_dir(run_dir) / im["file"]).unlink(missing_ok=True)
+            for f in (im["file"], im.get("poster")):
+                if f:
+                    (inputs_dir(run_dir) / f).unlink(missing_ok=True)
         else:
             keep.append(im)
     draft["sceneImages"] = keep
@@ -542,6 +593,7 @@ def input_file(run_dir: Path, name: str) -> Path | None:
     draft = load_draft(run_dir) or {}
     allowed = {(draft.get("logo") or {}).get("file")} | {s["file"] for s in draft.get("screenshots", [])}
     allowed |= {im["file"] for im in draft.get("sceneImages", [])}
+    allowed |= {im["poster"] for im in draft.get("sceneImages", []) if im.get("poster")}
     allowed.add("out/capture/1-hero.jpg")
     if name not in allowed:
         return None
@@ -550,6 +602,25 @@ def input_file(run_dir: Path, name: str) -> Path | None:
 
 
 # ---------------------------------------------------------------- to the agent
+
+
+_HEAD_LOOKS: dict[str, str] = {"pile": "box", "tangle": "marker", "tangle-of-thoughts": "serif"}
+
+
+def head_look(style: object) -> str | None:
+    """The headline look a style's videos take (the kit's src/lib/head-looks.json), or ``None``."""
+    return _HEAD_LOOKS.get(str(style or ""))
+
+
+def set_look(work: Path, look: str | None) -> None:
+    """Write the video's headline look into its own copy of the looks table (``video``), which decides the
+    look whatever the agent names its scenes or writes into video.json."""
+    file = work / "src" / "lib" / "head-looks.json"
+    if not look or not file.is_file():
+        return
+    table = json.loads(file.read_text())
+    table["video"] = look
+    file.write_text(json.dumps(table, indent=2) + "\n")
 
 
 def hand_over(run_dir: Path, work: Path) -> dict[str, Any] | None:
@@ -561,6 +632,7 @@ def hand_over(run_dir: Path, work: Path) -> dict[str, Any] | None:
     src, dst = inputs_dir(run_dir), work / INPUTS
     dst.mkdir(parents=True, exist_ok=True)
     (dst / "brand.json").write_text(json.dumps(draft.get("brand") or {}, indent=2))
+    set_look(work, head_look((draft.get("story") or {}).get("style") or draft.get("style")))
     logo = draft.get("logo")
     if logo and (src / logo["file"]).is_file():
         shutil.copyfile(src / logo["file"], dst / logo["file"])
@@ -571,7 +643,10 @@ def hand_over(run_dir: Path, work: Path) -> dict[str, Any] | None:
 
         host = (urlsplit(str(draft.get("url", ""))).hostname or "the product").removeprefix("www.")
         files = _hand_over_scene_images(draft, src, dst)
-        (work / "STORYBOARD.md").write_text(storyboard_md(draft["story"], product=host, image_files=files))
+        uploads = {im["id"]: im for im in draft.get("sceneImages", [])}
+        (work / "STORYBOARD.md").write_text(
+            storyboard_md(draft["story"], product=host, image_files=files, uploads=uploads)
+        )
     shots = [s for s in draft.get("screenshots", []) if (src / s["file"]).is_file()]
     if shots:
         (dst / "screenshots").mkdir(exist_ok=True)
@@ -581,6 +656,31 @@ def hand_over(run_dir: Path, work: Path) -> dict[str, Any] | None:
             json.dumps([{"file": s["file"], "note": s.get("note", "")} for s in shots], indent=2)
         )
     return draft
+
+
+def reuse_capture(run_dir: Path, work: Path, url: str) -> str | None:
+    """Give the video the site reading the draft already made (``out/capture``: screenshots, colours,
+    fonts, logo, the home page's and the product pages' words), so the site is read once, for the story
+    and the video alike. ``None`` (read it now) when there is no draft reading of this site."""
+    from urllib.parse import urlsplit
+
+    src = inputs_dir(run_dir) / "out" / "capture"
+    try:
+        home = json.loads((src / "1.json").read_text())
+    except (OSError, ValueError):
+        return None
+
+    def host(u: str) -> str:
+        return (urlsplit(u if "//" in u else f"https://{u}").hostname or "").removeprefix("www.")
+
+    if not isinstance(home, dict) or host(str(home.get("url", ""))) != host(url):
+        return None
+    dst = work / "out" / "capture"
+    if dst.exists():
+        shutil.rmtree(dst)
+    shutil.copytree(src, dst)
+    pages = len(list(dst.glob("more-*.json")))
+    return f"using the draft's reading of {host(url)} (home page and {pages} more pages), not read again"
 
 
 def _hand_over_scene_images(draft: dict[str, Any], src: Path, dst: Path) -> dict[str, str]:

@@ -27,9 +27,14 @@ class Price:
 PRICES: dict[str, Price] = {
     "claude-opus-5-5": Price(4, 20, 5, 0.2),
     "claude-sonnet-5-5": Price(2, 10, 2.5, 0.2),
+    "claude-haiku-5-5": Price(0.1, 0.5, 0.125, 0.01),
     # possible server-side fallback targets (priced so a fallback can never under-report spend)
     "claude-opus-5": Price(5, 25, 6.25, 0.5),
     "claude-opus-4-8": Price(5, 25, 6.25, 0.5),
+    # through OpenRouter: the dearest of its providers, for the budget guard's worst case only; what a call
+    # really cost comes back from OpenRouter (``usage.cost``)
+    "moonshotai/kimi-k3": Price(4.5, 22.5, 4.5, 4.5),
+    "moonshotai/kimi-k2.6": Price(1.125, 5.25, 1.125, 1.125),
 }
 FALLBACK_MODEL = "claude-opus-4-8"
 """The dearest model ``fallbacks: "default"`` may route to; the budget guard prices the worst case at it."""

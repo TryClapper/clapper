@@ -20,7 +20,7 @@ export const Mono: React.FC<{ children: React.ReactNode; style?: React.CSSProper
 
 /** Uppercase mono eyebrow. */
 export const Label: React.FC<{ children: React.ReactNode; color?: string; style?: React.CSSProperties }> = ({ children, color = brand.muted, style }) => (
-  <div style={{ fontFamily: brand.mono, fontSize: 20, fontWeight: 500, letterSpacing: 2, textTransform: "uppercase", color, ...style }}>{children}</div>
+  <div style={{ fontFamily: brand.mono, fontSize: 20, fontWeight: 500, letterSpacing: "0.06em", textTransform: "uppercase", color, ...style }}>{children}</div>
 );
 
 export const Card: React.FC<{ children: React.ReactNode; style?: React.CSSProperties }> = ({ children, style }) => (
@@ -34,7 +34,7 @@ export const Avatar: React.FC<{ name: string; size?: number; color?: string }> =
 );
 
 export const Pill: React.FC<{ children: React.ReactNode; ok?: boolean; style?: React.CSSProperties }> = ({ children, ok, style }) => (
-  <span style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 22, fontWeight: 700, borderRadius: 999, padding: "8px 16px",
+  <span style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 22, fontWeight: 500, borderRadius: 999, padding: "8px 16px",
     color: ok ? brand.passDark : brand.danger, background: ok ? "#CCFBF1" : brand.dangerTint, whiteSpace: "nowrap", ...style }}>{children}</span>
 );
 
@@ -65,7 +65,7 @@ export const TypeLine: React.FC<{ text: string; shown: number; bad?: string; hl?
     <>
       {vis.slice(0, i)}
       <span style={{ backgroundImage: `linear-gradient(${tint}, ${tint})`, backgroundRepeat: "no-repeat", backgroundSize: `${hl * 100}% 100%`,
-        borderRadius: 6, color: hl > 0.4 ? color : undefined, fontWeight: hl > 0.4 ? 800 : undefined, padding: "0 4px", margin: "0 -4px",
+        borderRadius: 6, color: hl > 0.4 ? color : undefined, fontWeight: hl > 0.4 ? 600 : undefined, padding: "0 4px", margin: "0 -4px",
         display: jitter ? "inline-block" : undefined, transform: jitter }}>{mid}</span>
       {vis.slice(i + bad!.length)}
       {caret && <Caret />}
@@ -114,9 +114,9 @@ const elbow = (r: Rect, c: Rect) => {
 };
 
 /** Product-tour callout: spotlight ring on `rect` (rest dimmed), numbered marker, straight/elbow
- *  connector, and a designed card (gradient border, gradient icon tile, "STEP n · EYEBROW", title,
+ *  connector, and a designed card (gradient border, gradient icon tile, "`step` n · EYEBROW", title,
  *  one line, optional status chips). Place `card` in free or dimmed space, never on the target. */
-export const Tour: React.FC<{ rect: Rect; card: Rect; p: number; n: number; eyebrow: string; title: string; body: string; Icon?: LucideIcon; chips?: [string, "pass" | "fail" | "warn" | "accent"][]; dim?: boolean; dimColor?: string }> = ({ rect, card, p, n, eyebrow, title, body, Icon, chips, dim = true, dimColor = "rgba(15,23,42,0.4)" }) => {
+export const Tour: React.FC<{ rect: Rect; card: Rect; p: number; n: number; eyebrow: string; title: string; body: string; Icon?: LucideIcon; chips?: [string, "pass" | "fail" | "warn" | "accent"][]; dim?: boolean; dimColor?: string; step?: string }> = ({ rect, card, p, n, eyebrow, title, body, Icon, chips, dim = true, dimColor = "rgba(15,23,42,0.4)", step }) => {
   if (p <= 0) return null;
   const { d, len, a, b } = elbow(rect, card);
   const draw = clamp((p - 0.2) / 0.45, 0, 1), cp = clamp((p - 0.5) / 0.5, 0, 1);
@@ -126,7 +126,7 @@ export const Tour: React.FC<{ rect: Rect; card: Rect; p: number; n: number; eyeb
       <div style={{ position: "absolute", left: rect.x - 10, top: rect.y - 10, width: rect.w + 20, height: rect.h + 20, borderRadius: 20, pointerEvents: "none",
         boxShadow: `0 0 0 3px ${brand.accent}, 0 0 0 ${3 + 7 * p}px ${brand.accent}26${dim ? `, 0 0 0 4000px ${dimColor.replace(/[\d.]+\)$/, (a) => `${parseFloat(a) * Math.min(1, p * 1.5)})`)}` : ""}`,
         opacity: Math.min(1, p * 2), transform: `scale(${1.03 - 0.03 * Math.min(1, p * 2)})` }} />
-      <div style={{ position: "absolute", left: rect.x - 28, top: rect.y - 28, width: 40, height: 40, borderRadius: 20, background: GRAD, color: "#fff", fontSize: 20, fontWeight: 800,
+      <div style={{ position: "absolute", left: rect.x - 28, top: rect.y - 28, width: 40, height: 40, borderRadius: 20, background: GRAD, color: "#fff", fontSize: 20, fontWeight: 500,
         display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 6px 16px -4px rgba(99,102,241,0.6)", border: "3px solid #fff", transform: `scale(${Math.min(1, p * 2.2)})` }}>{n}</div>
       <svg width="1920" height="1080" style={{ position: "absolute", left: 0, top: 0, overflow: "visible", pointerEvents: "none" }}>
         <path d={d} fill="none" stroke="#fff" strokeWidth="7" strokeLinejoin="round" strokeLinecap="round" opacity={0.9} strokeDasharray={len} strokeDashoffset={len * (1 - draw)} />
@@ -141,13 +141,13 @@ export const Tour: React.FC<{ rect: Rect; card: Rect; p: number; n: number; eyeb
           <div style={{ position: "relative", display: "flex", gap: 14, alignItems: "center" }}>
             {Icon && <span style={{ width: 46, height: 46, borderRadius: 13, background: GRAD, color: "#fff", flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 8px 18px -8px rgba(99,102,241,0.8)" }}><Icon size={24} strokeWidth={2.3} /></span>}
             <div>
-              <div style={{ fontFamily: brand.mono, fontSize: 13, letterSpacing: 1.5, textTransform: "uppercase", color: brand.accent, fontWeight: 500 }}>Step {n} · {eyebrow}</div>
-              <div style={{ fontSize: 24, fontWeight: 800, letterSpacing: -0.4, color: brand.fg, marginTop: 2 }}>{title}</div>
+              <div style={{ fontFamily: brand.mono, fontSize: 13, letterSpacing: "0.06em", textTransform: "uppercase", color: brand.accent, fontWeight: 500 }}>{step ? `${step} ` : ""}{n} · {eyebrow}</div>
+              <div style={{ fontSize: 24, fontWeight: 500, letterSpacing: "0em", color: brand.fg, marginTop: 2 }}>{title}</div>
             </div>
           </div>
           <div style={{ position: "relative", fontSize: 18, lineHeight: 1.5, color: "#4B5563", marginTop: 12 }}>{body}</div>
           {chips && <div style={{ position: "relative", display: "flex", gap: 8, marginTop: 14 }}>{chips.map(([t, tone]) => (
-            <span key={t} style={{ height: 30, padding: "0 12px", borderRadius: 999, display: "inline-flex", alignItems: "center", fontSize: 15, fontWeight: 700, color: TONE[tone][0], background: TONE[tone][1] }}>{t}</span>
+            <span key={t} style={{ height: 30, padding: "0 12px", borderRadius: 999, display: "inline-flex", alignItems: "center", fontSize: 15, fontWeight: 500, color: TONE[tone][0], background: TONE[tone][1] }}>{t}</span>
           ))}</div>}
         </div>
       </div>

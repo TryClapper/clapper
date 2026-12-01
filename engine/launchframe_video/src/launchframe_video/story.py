@@ -19,6 +19,7 @@ from typing import Any, Final
 
 from launchframe_providers import create_llm_client, parse_mode
 from launchframe_providers.llm import MODELS, LlmClient, LlmMessage, LlmMeta, LlmRequest, LlmTool, tool_uses
+from launchframe_providers.models import known
 from launchframe_video import styles
 from launchframe_video.files import read_plain
 
@@ -29,13 +30,15 @@ MIN_SECONDS, MAX_SECONDS = 1.5, 20.0
 MAX_TOTAL: Final = 130.0
 LENGTHS: Final = {"short": (30, 40), "medium": (60, 80), "long": (90, 120)}
 """The lengths a person can pick, in seconds. Longer videos take longer and cost more to make."""
-WORDS_PER_SECOND: Final = 2.3
+WORDS_PER_SECOND: Final = 2.6
+"""How fast the narrator reads (measured about 2.7 words a second, 2026-11-22); at the old 2.3
+lines ended early and left dead air in every scene."""
 LIMITS: Final = {"name": 40, "onScreen": 700, "motion": 300, "camera": 200, "vo": 300}
 MAX_SCENE_IMAGES: Final = 3
-IMAGE_KINDS: Final = ("product", "other")
+IMAGE_KINDS: tuple[str, ...] = ("product", "other")
 MAX_SCENE_VISUALS: Final = 3
 """images and other visuals together on one scene"""
-PROMPT_VERSION: Final = "story.v14"
+PROMPT_VERSION: Final = "story.v16"
 SITE_CHARS: Final = 12_000
 MORE_PAGES: Final = 15
 """product pages the site reader follows from the menu and its catalog for a product video (text only)"""
@@ -50,18 +53,40 @@ class BadStoryError(ValueError):
 
 
 
-MIN_OPENING_SHARE: Final = 0.18
+MIN_OPENING_SHARE: Final = 0.15
 """A written hook, problem, fix story gives its opening (hook and problem) at least this share of the
-video (planned: about 26%)."""
+video (planned: about 18% in a short video, 26% in longer ones)."""
+MAX_SHORT_OPENING: Final = 7.5
+"""...and in a short video at most this many seconds (the user's call, 2026-11-25: the Pipeline CRM video's
+problem ran to 8.5 s of 36 and left no time for the rest of the product)."""
+SHORT_TOTAL: Final = 45
 MIN_END_SECONDS: Final = 3.0
 
 
 def time_budget(style: str | None, length: str) -> str:
     """Each part's planned seconds for the length: ``Opening 8-10 s, Product 14-18 s, ...``."""
     lo, hi = LENGTHS.get(length, LENGTHS["short"])
+    parts = styles.parts_for(style, length)
+    if any(p.id == "rest" for p in parts):
+        # a short video's middle is one budget: the main feature and the rest of the product split it as
+        # the story needs (the user's call, 2026-11-25); only the problem has a hard limit
+        mid = sum(p.share for p in parts if p.id in ("product", "rest"))
+        out = []
+        for p in parts:
+            if p.id == "product":
+                out.append(
+                    f"Product and The rest together {round(mid * lo):g}-{round(mid * hi):g} s, split as the "
+                    "story needs"
+                )
+            elif p.id == "opening":
+                top = MAX_SHORT_OPENING - 0.5
+                out.append(f"Opening {round(p.share * lo):g}-{top:g} s (never past {MAX_SHORT_OPENING:g})")
+            elif p.id != "rest":
+                out.append(f"{p.label} {round(p.share * lo):g}-{round(p.share * hi):g} s")
+        return ", ".join(out)
     return ", ".join(
         f"{p.label} {round(p.share * lo):g}-{round(p.share * hi):g} s" + ("" if p.required else " (optional)")
-        for p in styles.parts_for(style)
+        for p in parts
     )
 
 
@@ -77,8 +102,13 @@ def off_balance(story: dict[str, Any]) -> str | None:
         return sum(float(sc.get("seconds", 0)) for sc in scenes if sc.get("beat") == beat)
 
     opening, end = seconds("opening"), seconds("end")
+    if total <= SHORT_TOTAL and opening > MAX_SHORT_OPENING:
+        return (
+            f"the opening has {opening:g} s: in a 30-40 s video the hook and the problem are done in about "
+            f"{MAX_SHORT_OPENING - 0.5:g} s, so give the rest to the main feature and the rest of the product"
+        )
     if opening < MIN_OPENING_SHARE * total:
-        want = round(0.26 * total)
+        want = round((0.18 if total <= SHORT_TOTAL else 0.26) * total)  # short videos keep the problem brief
         return f"the opening has only {opening:g} s: give the hook and the problem about {want:g} s"
     if end < MIN_END_SECONDS:
         return (
@@ -108,12 +138,15 @@ def blank_story(length: str = "short", style: str | None = None) -> dict[str, An
     ``style`` ``None`` gives the old five beats."""
     lo, hi = LENGTHS.get(length, LENGTHS["short"])
     total = (lo + hi) / 2
-    parts = [p for p in styles.parts_for(style) if p.required]
-    spare = sum(p.share for p in styles.parts_for(style)) - sum(p.share for p in parts)
+    # a short video's tour of the rest of the product is optional for the writer, but a blank story
+    # keeps a place for it (else its seconds would stretch the opening past the short video's limit)
+    parts = [p for p in styles.parts_for(style, length) if p.required or p.id == "rest"]
+    spare = sum(p.share for p in styles.parts_for(style, length)) - sum(p.share for p in parts)
     scenes: list[dict[str, Any]] = []
     for part in parts:
         sec = total * (part.share + spare * part.share / (1 - spare))
-        n = max(2 if part.id == "feature" else 1, math.ceil(sec / 16))
+        least = styles.SCENES_AT_LEAST.get((style, part.id), 2 if part.id == "feature" else 1)
+        n = max(least, math.ceil(sec / 16))
         for k in range(n):
             scenes.append(
                 {
@@ -198,7 +231,10 @@ def validate_story(raw: Any, *, complete: bool = True) -> dict[str, Any]:
             )
     if complete:
         have = {sc["beat"] for sc in out}
-        missing = [p.label for p in parts if p.required and p.id not in have]
+        short = sum(s["seconds"] for s in out) <= SHORT_TOTAL  # a short video has no callback (styles)
+        missing = [
+            p.label for p in parts if p.required and p.id not in have and not (short and p.id == "callback")
+        ]
         if missing:
             raise BadStoryError(f"this style needs {', '.join(missing)} ({styles.structure_line(style)})")
     return {"style": style, "scenes": out}
@@ -271,10 +307,16 @@ def off_brand(story: dict[str, Any], url: str) -> str | None:
 
 
 def storyboard_md(
-    story: dict[str, Any], *, product: str, fps: int = 60, image_files: dict[str, str] | None = None
+    story: dict[str, Any],
+    *,
+    product: str,
+    fps: int = 60,
+    image_files: dict[str, str] | None = None,
+    uploads: dict[str, dict[str, Any]] | None = None,
 ) -> str:
     """The story in the skill's storyboard format (what the run reads as ``STORYBOARD.md``).
-    ``image_files`` maps a scene image's id to its path in the video folder."""
+    ``image_files`` maps a scene image's id to its path in the video folder; ``uploads`` (by id) are the
+    uploads as kept in the draft (a clip's length, what the AI read from it)."""
     total = sum(s["seconds"] for s in story["scenes"])
     style = story_style(story)
     lines = [
@@ -458,10 +500,14 @@ def more_text(capture_dir: Path) -> str:
     parts = []
     for info in more_pages(capture_dir):
         keep = {
-            k: info.get(k) for k in ("url", "title", "description", "headings", "sections") if info.get(k)
+            k: info.get(k)
+            for k in ("kind", "url", "title", "description", "headings", "sections")
+            if info.get(k)
         }
         catalog = re.search(
-            r"\b(products?|features?|solutions?|platform)\b", f"{info.get('menu', '')} {info['url']}", re.I
+            r"\b(products?|features?|solutions?|platform|capabilities)\b",
+            f"{info.get('kind', '')} {info.get('menu', '')} {info['url']}",
+            re.I,
         )
         cap = CATALOG_CHARS if catalog else MORE_CHARS
         parts.append(f"<page>\n{json.dumps(keep, ensure_ascii=False)[:cap]}\n</page>")
@@ -536,10 +582,13 @@ def request(
         if style not in styles.choices_for("free"):
             raise BadStoryError(f"pick a style from: {', '.join(styles.choices_for('free'))}")
         kind = "product"  # the free edition makes product videos
-    if model not in MODELS:
+    if model not in MODELS and not known(model):
         raise BadStoryError(f"pick a model from: {', '.join(MODELS)}")
     lo, hi = LENGTHS.get(length, LENGTHS["short"])
-    span = f"{lo}-{hi} seconds in all (the scene lengths must add up to that)"
+    span = (
+        f"{lo}-{hi} seconds in all (the scene lengths must add up to that; aim for about {lo}-{lo + 5} s and "
+        "go longer only when the product needs it)"
+    )
     parts_of = served_parts(template)  # the free edition: every piece of the writer's text is served
     template = parts_of["system"]
     about = fill(
@@ -551,6 +600,7 @@ def request(
     if notes:
         about += notes_rule
     scenes = {"short": "4 to 6", "medium": "6 to 9", "long": "8 to 12"}.get(length, "4 to 6")
+    scenes = styles.SCENE_COUNTS.get(style, {}).get(length, scenes)
     content: list[dict[str, Any]] = []
     hero = _image(capture_dir / "1-hero.jpg")
     if hero:

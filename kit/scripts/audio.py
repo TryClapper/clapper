@@ -13,10 +13,15 @@ Reads video.json (scene order/lengths) and audio.json:
     "events": [ {"scene": "s01", "frame": 18, "sound": "thud", "gain": 0.7, "pan": -0.3}, ... ]
   }
 Sounds: pop, tick, whoosh, buzz, chime, click (two-part mouse click), thud, blip, typing (needs "chars", "cps").
-Voiceover: public/audio/vo/timing.json  [{"scene","frame","file","text"}]  — each clip normalised to -16 LUFS,
+Voiceover: public/audio/vo/timing.json  [{"scene","frame","file","text"}]  — each clip levelled to -16 LUFS (measured gain),
 music ducked under it. Missing clips are skipped. Writes public/audio/mix.wav (kit.mjs build muxes it in).
+Clip sound: public/audio/clips.json  [{"scene","frame","file","from","seconds"}]  — the person's own video clips play with
+their own sound: each clip's audio (from "from" s, "seconds" long: the part the scene shows) placed at its scene frame,
+levelled to -18 LUFS by measured gain; the music keeps playing under it, dipped about 5 dB. A near-silent clip is
+left out (no sound to play). The <OffthreadVideo> stays muted so the sound isn't doubled. Writes what it placed to
+public/audio/clips-placed.json.
 """
-import json, os, subprocess, wave
+import json, os, re, subprocess, sys, wave
 import numpy as np
 
 SR, FPS = 48000, 60
@@ -161,20 +166,81 @@ for e in cfg.get("events", []):
         add(sfx, at, SOUNDS[e["sound"]](), pan=e.get("pan", 0), gain=e.get("gain", 0.5))
 
 # ---- voiceover + ducking ----
+VO_LUFS, VO_PEAK = -16.0, 10 ** (-1.5 / 20)
+
+def lufs(path):
+    """integrated loudness of a file (ebur128), or None when it's too short or silent to measure"""
+    err = subprocess.run(["ffmpeg", "-nostats", "-i", path, "-af", "ebur128", "-f", "null", "-"], capture_output=True, text=True).stderr
+    found = re.findall(r"I:\s+(-?[\d.]+) LUFS", err)
+    return float(found[-1]) if found and float(found[-1]) > -60 else None
+
+def voice(path):
+    """one VO clip at -16 LUFS by a single measured gain (true peak kept under -1.5 dB). Not ffmpeg's loudnorm:
+    in its default dynamic mode, ffmpeg 5.x returns any clip under 3 s about 30 dB too quiet, which silently
+    dropped short lines ("Four leaks. One platform.", the call to action) from finished videos."""
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-ar", str(SR), "-ac", "1", "-f", "s16le", "-"], capture_output=True, check=True).stdout
+    clip = np.frombuffer(raw, dtype="<i2").astype(float) / 32768
+    level = lufs(path)
+    if level is None: sys.exit(f"voice-over {path} is silent or too short to measure: record the line again")
+    clip = clip * 10 ** ((VO_LUFS - level) / 20)
+    peak = np.abs(clip).max() if len(clip) else 0
+    if peak > VO_PEAK: clip *= VO_PEAK / peak
+    rms = 20 * np.log10(max(1e-9, np.sqrt(np.mean(clip[np.abs(clip) > 1e-3] ** 2)) if np.any(np.abs(clip) > 1e-3) else 1e-9))
+    if rms < VO_LUFS - 12: sys.exit(f"voice-over {path} came out at {rms:.0f} dB after levelling (want about {VO_LUFS:g}): it would be inaudible")
+    return clip
+
+# ---- the person's clips, with their own sound ----
+CLIP_LUFS, CLIP_SILENT, CLIP_DIP_DB = -18.0, -45.0, -5.0
+
+def clip_sound(path, start, seconds):
+    """(stereo samples levelled to CLIP_LUFS, measured LUFS), or (None, LUFS or None) when the part has no sound
+    worth playing (no audio stream, or quieter than CLIP_SILENT)"""
+    cut = ["-ss", f"{max(0.0, start):.3f}", "-t", f"{max(0.0, seconds):.3f}", "-i", path, "-vn"]
+    raw = subprocess.run(["ffmpeg", "-v", "error", *cut, "-ar", str(SR), "-ac", "2", "-f", "s16le", "-"], capture_output=True).stdout
+    if not raw: return None, None
+    err = subprocess.run(["ffmpeg", "-nostats", *cut, "-af", "ebur128", "-f", "null", "-"], capture_output=True, text=True).stderr
+    found = re.findall(r"I:\s+(-?[\d.]+) LUFS", err)
+    level = float(found[-1]) if found else None
+    if level is None or level < CLIP_SILENT: return None, level
+    x = np.frombuffer(raw, dtype="<i2").astype(float).reshape(-1, 2) / 32768 * 10 ** ((CLIP_LUFS - level) / 20)
+    peak = np.abs(x).max() if len(x) else 0
+    if peak > VO_PEAK: x *= VO_PEAK / peak
+    n = len(x); f = min(n // 2, int(0.02 * SR))  # 20 ms fades: no click at the cut
+    if f: x[:f] *= np.linspace(0, 1, f)[:, None]; x[-f:] *= np.linspace(1, 0, f)[:, None]
+    return x, level
+
+clips = np.zeros((N, 2)); clip_act = np.zeros(N); placed = []
+ct = "public/audio/clips.json"
+for c in (json.load(open(ct)) if os.path.exists(ct) else []):
+    at = F(c["scene"], c.get("frame", 0))
+    if not os.path.exists(c["file"]):
+        placed.append({**c, "at": round(at, 3), "placed": False, "why": "missing file"}); continue
+    x, level = clip_sound(c["file"], float(c.get("from", 0)), float(c["seconds"]))
+    if x is None:
+        placed.append({**c, "at": round(at, 3), "placed": False, "why": "no sound", "lufs": level}); continue
+    i = int(at * SR); x = x[: max(0, N - i)]
+    clips[i:i + len(x)] += x; clip_act[i:i + len(x)] = 1
+    placed.append({**c, "at": round(at, 3), "end": round(at + len(x) / SR, 3), "placed": True, "lufs": level,
+                   "gain_db": round(CLIP_LUFS - level, 1), "music_dip_db": CLIP_DIP_DB})
+clip_env = np.convolve(clip_act, np.ones(int(0.15 * SR)) / int(0.15 * SR), "same")
+music_under_clip = 1 - (1 - 10 ** (CLIP_DIP_DB / 20)) * clip_env  # about -5 dB while a clip plays: both are heard
+if placed:
+    os.makedirs("public/audio", exist_ok=True)
+    json.dump(placed, open("public/audio/clips-placed.json", "w"), indent=1)
+
 vo = np.zeros(N); act = np.zeros(N)
 vt = "public/audio/vo/timing.json"
 for ln in (json.load(open(vt)) if os.path.exists(vt) else []):
     if not os.path.exists(ln["file"]): continue
-    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", ln["file"], "-af", "loudnorm=I=-16:TP=-1.5:LRA=11", "-ar", str(SR), "-ac", "1", "-f", "s16le", "-"], capture_output=True, check=True).stdout
-    clip = np.frombuffer(raw, dtype="<i2").astype(float) / 32768
+    clip = voice(ln["file"])
     i = int(F(ln["scene"], ln["frame"]) * SR); clip = clip[: max(0, N - i)]
     vo[i:i + len(clip)] += clip; act[i:i + len(clip)] = 1
 duck_env = np.convolve(act, np.ones(int(0.25 * SR)) / int(0.25 * SR), "same")
-mix = mus * 0.7 * (1 - 0.7 * duck_env)[:, None] + sfx * (1 - 0.3 * duck_env)[:, None] + np.repeat(vo[:, None], 2, axis=1) * 1.25
+mix = mus * 0.7 * ((1 - 0.7 * duck_env) * music_under_clip)[:, None] + sfx * (1 - 0.3 * duck_env)[:, None] + np.repeat(vo[:, None], 2, axis=1) * 1.25 + clips * 1.25
 mix /= max(1e-9, np.abs(mix).max() * 1.05)
 
 os.makedirs("public/audio", exist_ok=True)
 with wave.open("public/audio/raw.wav", "wb") as w:
     w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR); w.writeframes((mix * 32767).astype("<i2").tobytes())
 subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", "public/audio/raw.wav", "-af", "loudnorm=I=-14:TP=-1.5:LRA=11", "-ar", "48000", "public/audio/mix.wav"], check=True)
-print(f"mix.wav {DUR:.3f}s · {len(cfg.get('events', []))} sfx events")
+print(f"mix.wav {DUR:.3f}s · {len(cfg.get('events', []))} sfx events · {sum(c['placed'] for c in placed)} clip sounds")

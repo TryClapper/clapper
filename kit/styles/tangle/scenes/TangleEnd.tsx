@@ -4,6 +4,7 @@ import { CircleCheck, Zap } from "lucide-react";
 import { SceneShell } from "../lib/SceneShell";
 import { ease, enter } from "../lib/motion";
 import { brand } from "../lib/spec";
+import { ROLE, TYPE, headAt } from "../lib/house";
 import { Glow } from "../lib/fx";
 import { CtaBackdrop, BrandMark } from "../lib/handoff";
 import { EDGES, NODES, NODE_W, NODE_H, NodeCard, center, cubicAt, cubicD, tangledPath } from "../lib/tangle";
@@ -18,7 +19,8 @@ export const T = { nodes: 0, hub: 36, title: 30, ring: [62, 140] as const, spoke
 const HUB = { cx: 960, cy: 572, w: 330, h: 96 };
 const RING = (i: number) => { const a = -Math.PI / 2 + (i / NODES.length) * Math.PI * 2 + 0.17; return { x: HUB.cx + Math.cos(a) * 650, y: HUB.cy + Math.sin(a) * 330 }; };
 
-export const TangleEnd: React.FC<{ title: [string, string]; chip: string }> = ({ title, chip }) => {
+// `product` is the product's own name on the card in the middle.
+export const TangleEnd: React.FC<{ title: [string, string]; chip: string; product: string }> = ({ title, chip, product }) => {
   const f = useCurrentFrame();
   const { fps } = useVideoConfig();
   const ring = ease(f, T.ring[0], T.ring[1], 0, 1), spokes = ease(f, T.spokes[0], T.spokes[1], 0, 1);
@@ -58,13 +60,13 @@ export const TangleEnd: React.FC<{ title: [string, string]; chip: string }> = ({
         <Glow x={HUB.cx} y={HUB.cy} r={300} color={`${brand.accent}33`} frame={f} p={hub} />
         {f >= T.hub && (
           <div style={{ position: "absolute", left: HUB.cx - HUB.w / 2, top: HUB.cy - HUB.h / 2, width: HUB.w, height: HUB.h, borderRadius: 24, background: brand.fg, color: "#fff",
-            display: "flex", alignItems: "center", justifyContent: "center", gap: 18, fontFamily: brand.font, fontSize: 38, fontWeight: 800, letterSpacing: -1,
+            display: "flex", alignItems: "center", justifyContent: "center", gap: 18, ...headAt(38),
             boxShadow: `0 30px 70px -30px ${brand.accent}AA`, opacity: Math.min(1, hub * 1.5), transform: `translateY(${(1 - hub) * -60}px) scale(${0.8 + 0.2 * hub})` }}>
-            <BrandMark size={44} color="#fff" />Acme
+            <BrandMark size={44} color="#fff" />{product}
           </div>
         )}
         {/* the answers to the opening's title and chip */}
-        <div style={{ position: "absolute", left: 110, top: 70, fontFamily: brand.font, fontSize: 64, fontWeight: 800, letterSpacing: -2.2, lineHeight: 1.08, color: brand.fg }}>
+        <div style={{ position: "absolute", left: 110, top: 70, ...headAt(TYPE.headline.fontSize), color: brand.fg }}>
           {title.map((line, li) => {
             const q = enter(f, fps, T.title + li * 26);
             return <div key={li} style={{ opacity: f < T.title + li * 26 ? 0 : Math.min(1, q * 1.5), transform: `translateY(${(1 - q) * 30}px)` }}>
@@ -73,7 +75,7 @@ export const TangleEnd: React.FC<{ title: [string, string]; chip: string }> = ({
         </div>
         {f >= T.chip && (
           <div style={{ position: "absolute", right: 110, top: 90, display: "flex", alignItems: "center", gap: 12, background: "#fff", borderRadius: 999, padding: "12px 22px",
-            boxShadow: "0 14px 30px -18px rgba(17,24,39,0.35)", fontFamily: brand.font, fontSize: 24, fontWeight: 700, color: brand.fg, transform: `scale(${0.8 + 0.2 * enter(f, fps, T.chip)})`, opacity: enter(f, fps, T.chip) }}>
+            boxShadow: "0 14px 30px -18px rgba(17,24,39,0.35)", ...ROLE.uiStrong, fontSize: 24, color: brand.fg, transform: `scale(${0.8 + 0.2 * enter(f, fps, T.chip)})`, opacity: enter(f, fps, T.chip) }}>
             <Zap size={22} color={brand.pass} />{chip}
           </div>
         )}

@@ -34,9 +34,9 @@ export const LineChart: React.FC<{
           <circle cx={pts[n].x} cy={pts[n].y} r={10 + 12 * Math.abs(Math.sin(frame * 0.12))} fill={color} opacity={0.15} />
           <circle cx={pts[n].x} cy={pts[n].y} r="7" fill={color} stroke={D.window} strokeWidth="3" />
           <g transform={`translate(${pts[n].x - 70}, ${pts[n].y - 50})`} opacity={jump}>
-            <rect width="78" height="30" rx="8" fill={color} /><text x="39" y="20" textAnchor="middle" fontSize="15" fontWeight="700" fill="#06120B" fontFamily={D.font}>{fmt(points[n][1])}</text>
+            <rect width="78" height="30" rx="8" fill={color} /><text x="39" y="20" textAnchor="middle" fontSize="15" fontWeight="500" fill="#06120B" fontFamily={D.font}>{fmt(points[n][1])}</text>
           </g>
-          <text x={pts[n - 1].x} y={pts[n - 1].y + 30} textAnchor="middle" fontSize="13" fontWeight="600" fill={prevColor} fontFamily={D.font}>{fmt(points[n - 1][1])}</text>
+          <text x={pts[n - 1].x} y={pts[n - 1].y + 30} textAnchor="middle" fontSize="13" fontWeight="500" fill={prevColor} fontFamily={D.font}>{fmt(points[n - 1][1])}</text>
         </g>
       )}
     </svg>
@@ -50,7 +50,7 @@ export const BarCompare: React.FC<{ frame: number; start: number; w: number; row
       const p = ease(frame, start + i * 10, start + i * 10 + 40, 0, v / max);
       return (
         <div key={label}>
-          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 15, color: i ? D.text : D.text2, marginBottom: 8 }}><span>{label}</span><span style={{ fontWeight: 600 }}>{txt}</span></div>
+          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 15, color: i ? D.text : D.text2, marginBottom: 8 }}><span>{label}</span><span style={{ fontWeight: 500 }}>{txt}</span></div>
           <div style={{ height: 10, borderRadius: 5, background: "rgba(255,255,255,0.06)" }}><div style={{ width: `${p * 100}%`, height: "100%", borderRadius: 5, background: colors[Math.min(i, 1)] }} /></div>
         </div>
       );

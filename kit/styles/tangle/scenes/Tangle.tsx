@@ -5,6 +5,7 @@ import type { LucideIcon } from "lucide-react";
 import { SceneShell } from "../lib/SceneShell";
 import { ease, enter, shake } from "../lib/motion";
 import { brand } from "../lib/spec";
+import { ROLE, TYPE, problemAt } from "../lib/house";
 import { Persona, Wave } from "../lib/ui";
 import { ExitToProduct, LightStage, Punch } from "../lib/exit";
 import { CURSOR_COLORS, CursorTag, EDGES, NODES, NodeCard, ROLES, center, cubicAt, cubicD, rnd, tangledPath } from "../lib/tangle";
@@ -15,6 +16,8 @@ import { CURSOR_COLORS, CursorTag, EDGES, NODES, NodeCard, ROLES, center, cubicA
 // back and the customer appears on the right, on a call. Each failure starts in the part where it happens (that part
 // turns red and names it), then runs as a red pulse along a wire straight into the customer, landing on its word in
 // the VO; the customer jolts and the consequence + its cost stacks up under them. Punch line, then the shared exit.
+// Every word is a prop or shared (the parts and roles): `customerTag` ("YOUR CUSTOMER") and `onCall` ("on a call")
+// label the customer's card.
 export const T = { title: 14, nodes: 20, edges: 34, crowd: 40, stat: 196, back: 228, cust: 252, land: [414, 492, 555, 576, 594], punch: 640, exit: 770 };
 const SRC = [3, 1, 6, 7, 4]; // refund policy → hallucination, speech-to-text → dead air, transfer → dropped call, TTS → latency, CRM → PII
 const ICON: LucideIcon[] = [BrainCircuit, MicOff, PhoneOff, Timer, ShieldAlert];
@@ -24,7 +27,7 @@ const CUST = { x: 1470, y: 210, w: 410 };
 const HIT = { x: CUST.x, y: CUST.y + 66 };
 
 type Hit = [string, string, string]; // failure, what the customer got, what it costs
-export const Tangle: React.FC<{ title: [string, string]; stat: string; customer: string; hits: Hit[]; total: string; punchPre: string; punchEm: string }> = ({ title, stat, customer, hits, total, punchPre, punchEm }) => {
+export const Tangle: React.FC<{ title: [string, string]; stat: string; customer: string; hits: Hit[]; total: string; punchPre: string; punchEm: string; customerTag: string; onCall: string }> = ({ title, stat, customer, hits, total, punchPre, punchEm, customerTag, onCall }) => {
   const f = useCurrentFrame();
   const { fps } = useVideoConfig();
   const push = 1 + 0.03 * Math.min(1, f / T.back) ** 1.5;
@@ -51,7 +54,7 @@ export const Tangle: React.FC<{ title: [string, string]; stat: string; customer:
             <NodeCard i={i} x={x} y={y} opacity={f < T.nodes + i * 6 ? 0 : Math.min(1, q * 1.5)} scale={0.85 + 0.15 * q} tone={red} />
             {red > 0 && (
               <div style={{ position: "absolute", left: x + 135, top: y - 46, transform: `translateX(-50%) scale(${0.6 + 0.4 * red})`, opacity: red, whiteSpace: "nowrap", background: brand.danger, color: "#fff",
-                borderRadius: 999, padding: "6px 14px", fontFamily: brand.font, fontSize: 20, fontWeight: 700 }}>{hits[fi][0]}</div>
+                borderRadius: 999, padding: "6px 14px", ...ROLE.uiStrong, fontSize: 20 }}>{hits[fi][0]}</div>
             )}
           </div>
         );
@@ -75,12 +78,12 @@ export const Tangle: React.FC<{ title: [string, string]; stat: string; customer:
       <ExitToProduct frame={f} at={T.exit}>
         {tangle}
         {/* title + stat (top), until the consequences take over */}
-        <div style={{ position: "absolute", left: 110, top: 70, opacity: 1 - ease(f, T.back, T.back + 14, 0, 1), fontFamily: brand.font, fontSize: 64, fontWeight: 800, letterSpacing: -2.2, lineHeight: 1.08, color: brand.fg }}>
+        <div style={{ position: "absolute", left: 110, top: 70, opacity: 1 - ease(f, T.back, T.back + 14, 0, 1), ...problemAt(TYPE.headline.fontSize), color: brand.fg }}>
           {title.map((line, li) => { const q = enter(f, fps, T.title + li * 26); return <div key={li} style={{ opacity: f < T.title + li * 26 ? 0 : Math.min(1, q * 1.5), transform: `translateY(${(1 - q) * 30}px)`, color: li ? brand.danger : brand.fg }}>{line}</div>; })}
         </div>
         {f >= T.stat && f < T.back + 16 && (
           <div style={{ position: "absolute", right: 110, top: 90, opacity: 1 - ease(f, T.back, T.back + 14, 0, 1), display: "flex", alignItems: "center", gap: 12, background: "#fff", borderRadius: 999, padding: "12px 22px",
-            boxShadow: "0 14px 30px -18px rgba(17,24,39,0.35)", fontFamily: brand.font, fontSize: 24, fontWeight: 700, color: brand.fg, transform: `scale(${0.8 + 0.2 * enter(f, fps, T.stat)})` }}>
+            boxShadow: "0 14px 30px -18px rgba(17,24,39,0.35)", ...ROLE.uiStrong, fontSize: 24, color: brand.fg, transform: `scale(${0.8 + 0.2 * enter(f, fps, T.stat)})` }}>
             <Users size={22} color={brand.accent} />{stat}
           </div>
         )}
@@ -101,10 +104,10 @@ export const Tangle: React.FC<{ title: [string, string]; stat: string; customer:
         {/* the customer, on a call */}
         {f >= T.cust && (
           <div style={{ position: "absolute", left: CUST.x, top: CUST.y, width: CUST.w, opacity: Math.min(1, cq * 1.5), transform: `translateX(${(1 - cq) * 60}px) ${hitShake >= 0 ? shake(f, hitShake, 8, 0) : ""}` }}>
-            <div style={{ background: "#fff", borderRadius: 20, padding: "16px 20px", boxShadow: `0 0 0 ${hitShake >= 0 ? 3 : 0}px #FCA5A5, 0 24px 50px -22px rgba(17,24,39,0.4)`, fontFamily: brand.font, color: brand.fg }}>
+            <div style={{ background: "#fff", borderRadius: 20, padding: "16px 20px", boxShadow: `0 0 0 ${hitShake >= 0 ? 3 : 0}px #FCA5A5, 0 24px 50px -22px rgba(17,24,39,0.4)`, ...ROLE.ui, color: brand.fg }}>
               <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
                 <Persona name={customer} size={58} bg="#FDE68A" />
-                <div><div style={{ fontFamily: brand.mono, fontSize: 15, color: brand.muted }}>YOUR CUSTOMER</div><div style={{ fontSize: 26, fontWeight: 800 }}>{customer} · on a call</div></div>
+                <div><div style={{ ...ROLE.label, fontSize: 14, color: brand.muted }}>{customerTag}</div><div style={{ ...ROLE.uiStrong, fontSize: 26 }}>{customer} · {onCall}</div></div>
               </div>
               <div style={{ marginTop: 10 }}><Wave frame={f} width={370} height={30} color={f >= T.land[0] ? brand.danger : brand.accent} bars={30} /></div>
             </div>
@@ -114,16 +117,16 @@ export const Tangle: React.FC<{ title: [string, string]; stat: string; customer:
                 if (f < T.land[i]) return null;
                 const q = enter(f, fps, T.land[i]), Icon = ICON[i];
                 return (
-                  <div key={name} style={{ display: "flex", alignItems: "center", gap: 12, background: "#fff", border: "1.5px solid #FCA5A5", borderRadius: 14, padding: "10px 14px", fontFamily: brand.font,
+                  <div key={name} style={{ display: "flex", alignItems: "center", gap: 12, background: "#fff", border: "1.5px solid #FCA5A5", borderRadius: 14, padding: "10px 14px", ...ROLE.ui,
                     opacity: Math.min(1, q * 1.6), transform: `translateX(${(1 - q) * -40}px) scale(${0.9 + 0.1 * q})`, boxShadow: "0 12px 26px -18px rgba(220,38,38,0.5)" }}>
                     <span style={{ width: 34, height: 34, borderRadius: 9, background: brand.dangerTint, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center" }}><Icon size={18} color={brand.danger} /></span>
-                    <div style={{ minWidth: 0, flex: 1 }}><div style={{ fontSize: 18, fontWeight: 800, color: brand.fg }}>{name}</div><div style={{ fontSize: 15, color: brand.muted, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{got}</div></div>
-                    <span style={{ flexShrink: 0, fontSize: 16, fontWeight: 800, color: brand.danger }}>{cost}</span>
+                    <div style={{ minWidth: 0, flex: 1 }}><div style={{ ...ROLE.uiStrong, fontSize: 18, color: brand.fg }}>{name}</div><div style={{ fontSize: 15, color: brand.muted, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{got}</div></div>
+                    <span style={{ flexShrink: 0, ...ROLE.uiStrong, fontSize: 16, color: brand.danger }}>{cost}</span>
                   </div>
                 );
               })}
               {f >= T.land[4] + 12 && (
-                <div style={{ marginTop: 4, textAlign: "right", fontFamily: brand.font, fontSize: 19, fontWeight: 800, color: brand.danger, opacity: enter(f, fps, T.land[4] + 12) }}>{total}</div>
+                <div style={{ marginTop: 4, textAlign: "right", ...ROLE.uiStrong, fontSize: 19, color: brand.danger, opacity: enter(f, fps, T.land[4] + 12) }}>{total}</div>
               )}
             </div>
           </div>

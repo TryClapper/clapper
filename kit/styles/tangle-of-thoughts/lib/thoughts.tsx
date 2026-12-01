@@ -1,17 +1,26 @@
 // The "tangle of thoughts" world, shared by the opening (ThinkTangle) and its callback (ThinkEnd) so both draw the
 // same thoughts. A hard question sits on top; the things you have to weigh hang around it, wired together in a mess.
 import React from "react";
-import { Building2, Clock3, Euro, Flag, Presentation, Scale, TrendingDown, Users, Wallet } from "lucide-react";
+import * as Lucide from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { brand } from "./spec";
+import { brand, spec } from "./spec";
+import { ROLE, headAt, problemAt } from "./house";
 
-export const QUESTION = "Should we expand to Europe now, or wait?";
+// Every word comes from video.json → shared (both scenes draw the same question and thoughts, so they are edited
+// once for the whole video): `question` (the hard question, typed on), `questionLabel` (its small caps tag),
+// `thoughts` = nine [text, Lucide icon name] in slot order (three loose rows of three, top-left first).
+type Thoughts = { question?: string; questionLabel?: string; thoughts?: [string, string][] };
+const SH = (spec.shared ?? {}) as Thoughts;
+const icon = (name: string): LucideIcon => ((Lucide as unknown as Record<string, LucideIcon>)[name] ?? Lucide.Dot);
+export const QUESTION = SH.question ?? "";
+export const QUESTION_LABEL = SH.questionLabel ?? "";
 export const Q = { cx: 760, y: 92, w: 1000, h: 96 };
-export const THOUGHTS: [string, LucideIcon, number, number][] = [
-  ["Runway: 14 months", Wallet, 150, 300], ["Team of 4", Users, 600, 262], ["UK pilot: 31% churn", TrendingDown, 870, 340],
-  ["Competitor launched in May", Flag, 230, 520], ["VAT + GDPR", Scale, 760, 480], ["Price in euros?", Euro, 1010, 590],
-  ["Board wants growth", Presentation, 140, 760], ["Hire in Berlin?", Building2, 610, 720], ["Support across time zones", Clock3, 860, 860],
-];
+/** where each of the nine thoughts hangs (x, y of its left edge) */
+const SLOTS: [number, number][] = [[150, 300], [600, 262], [870, 340], [230, 520], [760, 480], [1010, 590], [140, 760], [610, 720], [860, 860]];
+export const THOUGHTS: [string, LucideIcon, number, number][] = SLOTS.map(([x, y], i) => {
+  const [text, ic] = SH.thoughts?.[i] ?? ["", "Dot"];
+  return [text, icon(ic), x, y];
+});
 export const TH_H = 60;
 export const thW = (i: number) => 92 + THOUGHTS[i][0].length * 11.6;
 export const thC = (i: number) => ({ x: THOUGHTS[i][2] + thW(i) / 2, y: THOUGHTS[i][3] + TH_H / 2 });
@@ -38,7 +47,7 @@ export const ThoughtCard: React.FC<{ i: number; x: number; y: number; opacity?: 
   const ring = bad > 0 ? `0 0 0 ${2 * bad}px rgba(220,38,38,${0.6 * bad})` : ok > 0 ? `0 0 0 ${2 * ok}px rgba(63,143,107,${0.6 * ok})` : "0 0 0 0 transparent";
   return (
     <div style={{ position: "absolute", left: x, top: y, height: TH_H, borderRadius: 16, whiteSpace: "nowrap", background: "#fff", display: "flex", alignItems: "center", gap: 12, padding: "0 18px 0 12px",
-      boxShadow: `${ring}, 0 1px 2px rgba(31,30,29,0.06), 0 14px 30px -18px rgba(31,30,29,0.35)`, fontFamily: brand.font, fontSize: 21, fontWeight: 600, color: brand.fg,
+      boxShadow: `${ring}, 0 1px 2px rgba(31,30,29,0.06), 0 14px 30px -18px rgba(31,30,29,0.35)`, ...ROLE.uiStrong, fontSize: 21, color: brand.fg,
       opacity: opacity * (1 - 0.55 * out), transform: `scale(${scale})`, transformOrigin: "left center" }}>
       <span style={{ width: 36, height: 36, borderRadius: 10, background: brand.tint, display: "flex", alignItems: "center", justifyContent: "center" }}><Icon size={19} color={brand.muted} strokeWidth={2.2} /></span>
       <span style={{ textDecoration: out > 0.5 ? "line-through" : undefined }}>{text}</span>
@@ -49,10 +58,10 @@ export const ThoughtCard: React.FC<{ i: number; x: number; y: number; opacity?: 
 
 /** The question everything hangs off. */
 export const QuestionCard: React.FC<{ shown: number; caret?: boolean; frame: number; opacity?: number; children?: React.ReactNode }> = ({ shown, caret, frame, opacity = 1, children }) => (
-  <div style={{ position: "absolute", left: Q.cx - Q.w / 2, top: Q.y, width: Q.w, opacity, fontFamily: brand.font, color: brand.fg }}>
+  <div style={{ position: "absolute", left: Q.cx - Q.w / 2, top: Q.y, width: Q.w, opacity, ...ROLE.ui, color: brand.fg }}>
     <div style={{ height: Q.h, borderRadius: 22, background: "#fff", boxShadow: "0 24px 50px -26px rgba(31,30,29,0.45), 0 0 0 1px rgba(31,30,29,0.05)", display: "flex", alignItems: "center", gap: 18, padding: "0 30px" }}>
-      <span style={{ fontFamily: brand.mono, fontSize: 15, fontWeight: 700, color: brand.accent, letterSpacing: 1 }}>THE QUESTION</span>
-      <span style={{ fontSize: 34, fontWeight: 800, letterSpacing: -1 }}>{QUESTION.slice(0, shown)}{caret && <span style={{ color: brand.accent, opacity: Math.floor(frame / 15) % 2 ? 0 : 1 }}>▍</span>}</span>
+      <span style={{ ...ROLE.label, fontSize: 15, color: brand.accent }}>{QUESTION_LABEL}</span>
+      <span style={{ ...problemAt(34) }}>{QUESTION.slice(0, shown)}{caret && <span style={{ color: brand.accent, opacity: Math.floor(frame / 15) % 2 ? 0 : 1 }}>▍</span>}</span>
     </div>
     {children}
   </div>

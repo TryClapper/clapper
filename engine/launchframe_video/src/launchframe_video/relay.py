@@ -8,6 +8,10 @@ one-run token instead of an API key. The relay:
   (the same ledger and cap as every other AI call, ``LF_LLM_BUDGET_USD``);
 - streams the answer straight back, and once it ends, settles the real cost and writes the call, input
   and output, to the AI log (``out/llm-calls``), tagged with the video's ids.
+
+A model that isn't Claude (``moonshotai/kimi-k3``) goes to OpenRouter's Anthropic-compatible endpoint with the
+OpenRouter key instead, and its cost is OpenRouter's own figure (``usage.cost``). OpenRouter has no token
+counter, so a count for one of those is estimated here (about 4 characters a token).
 """
 
 from __future__ import annotations
@@ -39,6 +43,7 @@ from launchframe_providers.call_log import CallLog
 from launchframe_providers.cost import FALLBACK_MODEL, CostEntry, CostSink, cost_of, dearest
 from launchframe_providers.ledger import CapExceededError
 from launchframe_providers.llm import Usage
+from launchframe_providers.models import OPENROUTER_BASE, via_openrouter
 
 log = logging.getLogger(__name__)
 
@@ -74,6 +79,8 @@ class Assembled:
     usage: dict[str, int] = field(default_factory=dict)
     searches: int = 0
     """web searches Anthropic ran for this message (the server-side web search tool, billed per search)"""
+    cost: float | None = None
+    """what OpenRouter says the message cost, in USD (``usage.cost``); ``None`` from Anthropic"""
     _json: dict[int, str] = field(default_factory=dict)
 
     def event(self, ev: dict[str, Any]) -> None:
@@ -111,6 +118,9 @@ class Assembled:
 
     def _usage(self, u: Any) -> None:
         if isinstance(u, dict):
+            c = u.get("cost")
+            if isinstance(c, int | float) and not isinstance(c, bool):
+                self.cost = max(self.cost or 0.0, float(c))
             stu = u.get("server_tool_use")
             n = stu.get("web_search_requests") if isinstance(stu, dict) else None
             if isinstance(n, int):
@@ -153,8 +163,12 @@ class Relay:
         tags: dict[str, str] | None = None,
         upstream: str = UPSTREAM,
         transport: httpx.AsyncBaseTransport | None = None,
+        openrouter_key: str | None = None,
+        openrouter: str = OPENROUTER_BASE,
     ) -> None:
         self.api_key = api_key
+        self.openrouter_key = openrouter_key
+        self.openrouter = openrouter.rstrip("/")
         self.sink = sink
         self.cap_usd = cap_usd
         self.call_log = call_log
@@ -203,9 +217,12 @@ class Relay:
         got = req.headers.get("x-api-key") or req.headers.get("authorization", "").removeprefix("Bearer ")
         return secrets.compare_digest(got, self.token)
 
-    def _headers(self, req: Request) -> dict[str, str]:
+    def _headers(self, req: Request, *, via: bool = False) -> dict[str, str]:
         h = {k: v for k, v in req.headers.items() if k.lower() not in _DROP}
-        h["x-api-key"] = self.api_key
+        if via:
+            h["authorization"] = f"Bearer {self.openrouter_key}"
+        else:
+            h["x-api-key"] = self.api_key
         return h
 
     async def _handle(self, req: Request) -> Response:
@@ -224,18 +241,29 @@ class Relay:
                 403,
             )
         raw = await req.body()
-        url = f"{self.upstream}{path}"
-        if path == COUNT_TOKENS:
-            # free (no tokens billed): passed through, not logged
-            async with httpx.AsyncClient(timeout=120, transport=self.transport) as c:
-                r = await c.post(url, content=raw, headers=self._headers(req))
-            return Response(r.content, r.status_code, media_type=r.headers.get("content-type"))
         try:
             body: dict[str, Any] = json.loads(raw)
         except ValueError:
             return JSONResponse(
                 {"type": "error", "error": {"type": "invalid_request_error", "message": "bad json"}}, 400
             )
+        via = via_openrouter(str(body.get("model") or ""))
+        if via and not self.openrouter_key:
+            return JSONResponse(
+                {
+                    "type": "error",
+                    "error": {"type": "authentication_error", "message": "Clapper has no OpenRouter key"},
+                },
+                401,
+            )
+        url = f"{self.openrouter if via else self.upstream}{path}"
+        if path == COUNT_TOKENS:
+            if via:  # OpenRouter has no counter: about 4 characters a token
+                return JSONResponse({"input_tokens": max(1, len(raw) // 4)})
+            # free (no tokens billed): passed through, not logged
+            async with httpx.AsyncClient(timeout=120, transport=self.transport) as c:
+                r = await c.post(url, content=raw, headers=self._headers(req))
+            return Response(r.content, r.status_code, media_type=r.headers.get("content-type"))
         worst = worst_case_usd(body, len(raw))
         try:
             token = self.sink.reserve(worst, self.cap_usd)
@@ -255,7 +283,8 @@ class Relay:
         client = httpx.AsyncClient(timeout=httpx.Timeout(600, connect=30), transport=self.transport)
         try:
             upstream = await client.send(
-                client.build_request("POST", url, content=raw, headers=self._headers(req)), stream=True
+                client.build_request("POST", url, content=raw, headers=self._headers(req, via=via)),
+                stream=True,
             )
         except httpx.HTTPError as e:
             await client.aclose()
@@ -315,7 +344,10 @@ class Relay:
         usage = Usage(**msg.usage)
         model = msg.model or str(body.get("model") or "")
         billed = any(msg.usage.values()) or msg.searches > 0
-        usd = (cost_of(usage, model) + msg.searches * WEB_SEARCH_USD) if billed else 0.0
+        if msg.cost is not None:  # OpenRouter's own figure
+            usd = round(msg.cost, 6)
+        else:
+            usd = (cost_of(usage, model) + msg.searches * WEB_SEARCH_USD) if billed else 0.0
         latency = int((time.monotonic() - t0) * 1000)
         now = datetime.now(UTC)
         input_hash = hashlib.sha256(

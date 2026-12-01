@@ -3,6 +3,8 @@ import { AbsoluteFill, interpolateColors, useCurrentFrame, useVideoConfig } from
 import { SceneShell } from "../lib/SceneShell";
 import { ease, enter, shake } from "../lib/motion";
 import { brand } from "../lib/spec";
+import { ROLE, TYPE, problemAt } from "../lib/house";
+import { keyStyle } from "../lib/look";
 import { D } from "../lib/product";
 import { ICONS, PILE, PileSlot, ProblemCard } from "../lib/pile";
 import { Blur, Glow, Wipe } from "../lib/fx";
@@ -60,21 +62,21 @@ export const ProblemStack: React.FC<{ head: string; problems: [string, string, s
           <Blur id="copyImplode" vx={kv * 0.6} style={{ position: "absolute", inset: 0, opacity: 1 - ease(frame, IMPLODE[0] + 4, IMPLODE[1] - 2, 0, 1),
             transform: `translate(${pullR.x}px, ${pullR.y}px) scale(${1 - 0.9 * k})`, transformOrigin: "1410px 470px" }}>
             <div style={{ position: "absolute", left: 1010, top: 170, width: 800 }}>
-              <div style={{ fontSize: 68, fontWeight: 800, letterSpacing: -2.5, lineHeight: 1.08, opacity: h, transform: `translateY(${(1 - h) * 30}px)` }}>{head}</div>
+              <div style={{ ...problemAt(TYPE.headline.fontSize), opacity: h, transform: `translateY(${(1 - h) * 30}px)` }}>{head}</div>
               <div style={{ marginTop: 34, display: "flex", flexDirection: "column", gap: 16 }}>
                 {problems.map(([name, effect, icon], i) => {
                   const q = enter(frame, fps, DROP(i) + 12);
                   const Icon = ICONS[icon];
                   return (
-                    <div key={name} style={{ display: "flex", gap: 16, alignItems: "center", fontSize: 32, fontWeight: 600, opacity: frame < DROP(i) + 12 ? 0 : Math.min(1, q * 1.5), transform: `translateX(${(1 - q) * 30}px)` }}>
+                    <div key={name} style={{ display: "flex", gap: 16, alignItems: "center", fontSize: 30, fontWeight: 500, opacity: frame < DROP(i) + 12 ? 0 : Math.min(1, q * 1.5), transform: `translateX(${(1 - q) * 30}px)` }}>
                       <Icon size={30} color={brand.danger} strokeWidth={2.4} />
                       <span>{effect}</span>
                     </div>
                   );
                 })}
               </div>
-              <div style={{ marginTop: 44, fontSize: 56, fontWeight: 800, letterSpacing: -2, lineHeight: 1.1, opacity: frame < PUNCH ? 0 : Math.min(1, pu * 1.5), transform: `translateY(${(1 - pu) * 30}px)` }}>
-                {punchPre} <span style={{ display: "inline-block", color: brand.danger, transform: shake(frame, PUNCH + 10, 6) }}>{punchEm}</span>
+              <div style={{ marginTop: 44, ...problemAt(TYPE.headline.fontSize), opacity: frame < PUNCH ? 0 : Math.min(1, pu * 1.5), transform: `translateY(${(1 - pu) * 30}px)` }}>
+                {punchPre} <span style={{ ...keyStyle("problem"), transform: shake(frame, PUNCH + 10, 6) }}>{punchEm}</span>
               </div>
             </div>
           </Blur>

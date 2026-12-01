@@ -7,11 +7,13 @@
 //   node scripts/kit.mjs scene s02 [s03]        render scenes if changed, then report empty-frame runs
 //   node scripts/kit.mjs seams                  (also BARE STAGE: nothing on screen 10 frames either side of a cut)
 //   node scripts/kit.mjs seams                  compare the last frame of each scene with the first of the next
+//   node scripts/kit.mjs check                  all checks in one pass, before rendering: status, what is really drawn (CUT OFF TEXT,
+//                                               AT THE EDGE, LINE NOT HELD, SMALL TEXT), seams, one contact sheet → out/stills/sheet.jpg
 //   node scripts/kit.mjs build                  render changed scenes, stitch, mux audio, verify
 //
 // Env: REMOTION_BROWSER (path to Chrome if the download is blocked), SCALE (still scale, default 0.4), CONCURRENCY, PRESET (x264, default veryfast; use slow for delivery)
 import { bundle } from "@remotion/bundler";
-import { renderMedia, renderStill, selectComposition } from "@remotion/renderer";
+import { renderFrames, renderMedia, renderStill, selectComposition } from "@remotion/renderer";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync, rmSync } from "node:fs";
@@ -19,6 +21,7 @@ import { cpus } from "node:os";
 import path from "node:path";
 import { hardCodedText, report as textReport } from "./text-check.mjs";
 import { allowedRoots, guardWebpack } from "./bundle-guard.mjs";
+import { judge, STEP } from "./audit.mjs";
 
 const ROOT = process.cwd();
 const OUT = path.join(ROOT, "out");
@@ -82,7 +85,8 @@ const renderScene = async (s) => {
   mkdirSync(SCENES_DIR, { recursive: true });
   for (const f of readdirSync(SCENES_DIR)) if (f.startsWith(`${s.id}.`)) rmSync(path.join(SCENES_DIR, f)); // drop stale versions
   await renderMedia({
-    composition: await comp(s.id), serveUrl: await getBundle(), codec: "h264", crf: 16,
+    // frames captured as PNG (JPEG blurred text edges) and kept near-lossless: the only real encode is the final one
+    composition: await comp(s.id), serveUrl: await getBundle(), codec: "h264", crf: 8, imageFormat: "png",
     pixelFormat: "yuv420p", muted: true, concurrency, logLevel: "error", outputLocation: cached(s), browserExecutable,
   });
   console.log(`${s.id} rendered ${s.frames}f in ${((Date.now() - t) / 1000).toFixed(1)}s`);
@@ -132,24 +136,96 @@ const layoutProblems = () => {
 // ---------- commands ----------
 const status = () => (spec.meta.voice === false ? readStatus() : voiceStatus());
 
+// The narrator's pace (inputs/voice.json, written by the server for the voice that reads this video):
+// seconds a word plus seconds a full stop; without it, the old 2.6 words a second.
+const PACE = (() => {
+  try { return JSON.parse(readFileSync("inputs/voice.json", "utf8")); } catch { return {}; }
+})();
+const WORD_S = PACE.wordSeconds ?? 1 / 2.6, STOP_S = PACE.stopSeconds ?? 0, AIR_S = PACE.airSeconds ?? 0.3;
+const MAX_PAUSE_S = PACE.maxPauseSeconds ?? 2.0;
+const saySeconds = (text) => {
+  const words = text ? text.trim().split(/\s+/).length : 0;
+  const stops = Math.max(1, (text.match(/[.!?…]+(?=\s|$)/g) || []).length);
+  return words ? words * WORD_S + (stops - 1) * STOP_S : 0;
+};
+const wordBudget = (secs) => Math.max(1, Math.floor((Math.max(0, secs - AIR_S) + STOP_S) / (WORD_S + STOP_S / 8) + (STOP_S ? 0 : 0.5)));
+
+// Scenes (all but the last) that run on more than MAX_PAUSE_S after their voice line ends: a pause under the
+// music up to then is fine (the voice is never slowed to fill it); more sounds like a mistake. `build`
+// refuses while any is left.
+const deadAir = () => {
+  if (spec.meta.voice === false) return [];
+  const ends = voEnds();
+  return spec.scenes.slice(0, -1).filter((s) => ends[s.id] !== undefined && s.frames - ends[s.id] > MAX_PAUSE_S * fps).map((s) =>
+    `${s.id}: ${((s.frames - ends[s.id]) / fps).toFixed(1)} s with no voice after its line (up to ${MAX_PAUSE_S} s is fine); write a fuller line for the scene's time, or end the scene sooner (${ends[s.id] + Math.round(MAX_PAUSE_S * fps)} frames at most) and give the freed frames to a product scene`);
+};
+
+// Big text drawn around the headline look: every headline (problem line, punch line, title over a scene, gather
+// line, closer) takes its type from house's problemText / headText (FocusText) or problemAt / headAt, never from
+// HEAD, brand.font or a font name of its own. Product screens may keep the site's type: big numbers and titles
+// inside a mockup carry `/* ui */` on their line. `build` refuses while any is left.
+const KIT_FILES = new Set(["house.tsx", "look.tsx", "cine.tsx", "motion.ts", "fx.tsx", "ui.tsx", "appkit.tsx", "tour.tsx", "fonts.ts", "fonts.gen.ts", "spec.ts", "exit.tsx", "scenes.tsx"]);
+const headlineType = () => {
+  const out = [];
+  const walk = (d) => {
+    if (!existsSync(d)) return;
+    for (const e of readdirSync(d, { withFileTypes: true })) {
+      const f = path.join(d, e.name);
+      if (e.isDirectory()) walk(f);
+      else if (/\.tsx?$/.test(e.name) && !(d === "src/lib" && KIT_FILES.has(e.name))) {
+        readFileSync(f, "utf8").split("\n").forEach((line, i) => {
+          if (/\/\*\s*ui\s*\*\//.test(line)) return;
+          const looked = /problemText|headText|problemAt|headAt|keyStyle|\{\.\.\.type\}/.test(line);
+          if (looked) return;
+          const focus = /<FocusText\b/.test(line) && /\bfont=/.test(line);
+          const big = [...line.matchAll(/font(?:Size)?:\s*(\d+(?:\.\d+)?)/g)].some((m) => Number(m[1]) >= 48) && /font(?:Family)?\s*[:=]\s*(HEAD|H\.head|brand\.font|["'{])/.test(line) && !/fontWeight:\s*[^,]*mono/i.test(line);
+          if (focus || big) out.push(`${f}:${i + 1}: big text outside the headline look; use problemText(size) for a problem/hook line, headText(size) (FocusText) or headAt/problemAt (a div) otherwise; or mark a number/title inside a product screen with /* ui */`);
+        });
+      }
+    }
+  };
+  walk("src");
+  return out;
+};
+
+// A follow camera (fx camAt) works from the top-left corner: its `.transform` without that origin lands off target.
+const cameraOrigin = () => {
+  const out = [];
+  const walk = (d) => {
+    if (!existsSync(d)) return;
+    for (const e of readdirSync(d, { withFileTypes: true })) {
+      const f = path.join(d, e.name);
+      if (e.isDirectory()) { walk(f); continue; }
+      if (!/\.tsx?$/.test(e.name)) continue;
+      const lines = readFileSync(f, "utf8").split("\n");
+      const cams = lines.flatMap((l) => [...l.matchAll(/(?:const|let)\s+(\w+)\s*=\s*camAt\(\s*\w+\s*,/g)].map((m) => m[1]));
+      lines.forEach((l, i) => {
+        const near = lines.slice(Math.max(0, i - 1), i + 2).join(" ");
+        if (cams.some((c) => new RegExp(`\\b${c}\\.transform\\b`).test(l)) && !/transformOrigin/.test(near))
+          out.push(`${f}:${i + 1}: camAt's .transform without its origin lands off target; spread .style instead (style={{ ...cam.style }})`);
+      });
+    }
+  };
+  walk("src");
+  return out;
+};
+
 const voiceStatus = () => {
   let start = 0;
-  const ends = voEnds();
-  const quiet = [];
   console.log("id   start  frames  status    cache  VO(words/budget)  name");
   for (const s of spec.scenes) {
     const words = s.vo ? s.vo.trim().split(/\s+/).length : 0;
-    const budget = Math.floor(((s.frames / fps) - 0.3) * 2.3);
-    const vo = `${words}/${budget}${words > budget ? " OVER" : ""}`;
+    const budget = wordBudget(s.frames / fps);
+    const over = s.vo && saySeconds(s.vo) > s.frames / fps - AIR_S + Math.max(0.05, WORD_S / 2);
+    const vo = `${words}/${budget}${over ? " OVER" : ""}`;
     console.log(`${s.id.padEnd(4)} ${String(start).padStart(5)}  ${String(s.frames).padStart(6)}  ${s.status.padEnd(8)}  ${isCached(s) ? "yes" : "no "}    ${vo.padEnd(16)}  ${s.name}`);
-    const last = s === spec.scenes[spec.scenes.length - 1];
-    if (!last && ends[s.id] !== undefined && s.frames - ends[s.id] > 0.5 * fps)
-      quiet.push(`${s.id}: ${((s.frames - ends[s.id]) / fps).toFixed(1)} s with no voice after its line; trim the scene to end about 0.3 s after the line (${ends[s.id] + Math.round(0.3 * fps)} frames)`);
     start += s.frames;
   }
   console.log(`total ${total}f = ${(total / fps).toFixed(3)}s`);
-  for (const q of quiet) console.log(`DEAD AIR ${q}`);
+  for (const q of deadAir()) console.log(`DEAD AIR ${q}`);
   for (const l of layoutProblems()) console.log(`LAYOUT ${l}`);
+  for (const l of headlineType()) console.log(`HEADLINE TYPE ${l}`);
+  for (const l of cameraOrigin()) console.log(`CAMERA ${l}`);
   printHardCoded();
 };
 
@@ -175,18 +251,21 @@ const readStatus = () => {
   }
   console.log(`total ${total}f = ${(total / fps).toFixed(3)}s`);
   for (const l of long) console.log(`TOO MUCH TO READ ${l}`);
+  for (const l of cameraOrigin()) console.log(`CAMERA ${l}`);
   printHardCoded();
 };
 
-// Words typed into scene code instead of video.json can't be changed in the app's edit section (it only shows
-// video.json). Never fatal: a warning to fix before the build.
-const printHardCoded = () => {
+// Words typed into scene code instead of video.json aren't proper fields in the app's edit section (it lists
+// video.json). With TEXT_CHECK=strict (the hosted app's runs) `build` refuses while any is left; otherwise a warning.
+const STRICT_TEXT = process.env.TEXT_CHECK === "strict";
+const hardCoded = () => {
   try {
-    for (const ln of textReport(hardCodedText(ROOT, spec.scenes.map((s) => String(s.component))))) console.log(ln);
+    return textReport(hardCodedText(ROOT, spec.scenes.map((s) => String(s.component))));
   } catch (e) {
-    console.log(`text check skipped: ${String(e.message).split("\n")[0]}`);
+    return [`text check skipped: ${String(e.message).split("\n")[0]}`];
   }
 };
+const printHardCoded = () => { for (const ln of hardCoded()) console.log(ln); };
 
 const still = async () => {
   if (args.length < 2 || args.length % 2) throw new Error("usage: still <sceneId> <frame> [<sceneId> <frame> ...]");
@@ -210,7 +289,83 @@ const scene = async () => {
   }
 };
 
+// Every STEP-th frame of each scene measured in the browser (src/lib/audit.tsx), kept per scene version in
+// out/audit. An older video whose Root has no audit reports nothing and is left alone.
+const audit = async () => {
+  const dir = path.join(OUT, "audit"); mkdirSync(dir, { recursive: true });
+  const sheetDir = path.join(OUT, "stills"); mkdirSync(sheetDir, { recursive: true });
+  const all = [];
+  for (const s of spec.scenes) {
+    const key = path.join(dir, `${s.id}.${sceneHash(s)}.json`);
+    const shots = [0.3, 0.62, 0.92].map((k) => Math.round((s.frames * k) / STEP) * STEP).filter((f) => f < s.frames);
+    if (!existsSync(key) || shots.some((f) => !existsSync(path.join(sheetDir, `sheet-${s.id}-${f}.jpg`)))) {
+      const samples = [];
+      await renderFrames({
+        composition: await comp(s.id), serveUrl: await getBundle(), inputProps: {}, imageFormat: "jpeg", jpegQuality: 75, scale: 0.4,
+        outputDir: null, everyNthFrame: STEP, concurrency, muted: true, logLevel: "error", browserExecutable, envVariables: { LF_AUDIT: "1" },
+        onStart: () => {}, onFrameUpdate: () => {},
+        onFrameBuffer: (buf, f) => { if (shots.includes(f)) writeFileSync(path.join(sheetDir, `sheet-${s.id}-${f}.jpg`), buf); },
+        onBrowserLog: ({ text }) => { if (text.startsWith("LFAUDIT ")) { try { samples.push(JSON.parse(text.slice(8))); } catch {} } },
+      });
+      for (const f of readdirSync(dir)) if (f.startsWith(`${s.id}.`)) rmSync(path.join(dir, f));
+      const byFrame = new Map(samples.map((m) => [m.f, m])); // the last measure of a frame (after fonts)
+      writeFileSync(key, JSON.stringify([...byFrame.values()].sort((a, b) => a.f - b.f)));
+    }
+    all.push({ id: s.id, frames: s.frames, samples: JSON.parse(readFileSync(key, "utf8")), shots });
+  }
+  return { ...judge(all, fps), shots: all.flatMap((s) => s.shots.map((f) => [s.id, f])) };
+};
+
+// Everything that can be wrong, found in one pass and before any scene is rendered, so all of it is fixed together.
+const check = async () => {
+  status();
+  const { problems, notes, shots } = await audit();
+  for (const l of [...problems, ...notes]) console.log(l);
+  const files = shots.map(([id, f]) => path.join(OUT, "stills", `sheet-${id}-${f}.jpg`)).filter(existsSync);
+  if (files.length) {
+    const sheet = path.join(OUT, "stills", "sheet.jpg"), w = 480, h = Math.round((480 * spec.meta.height) / spec.meta.width / 2) * 2;
+    const ins = files.flatMap((f) => ["-i", f]);
+    const layout = files.map((_, i) => `${(i % 3) * w}_${Math.floor(i / 3) * h}`).join("|");
+    const graph = files.map((_, i) => `[${i}:v]scale=${w}:${h}[v${i}]`).join(";") + (files.length > 1
+      ? `;${files.map((_, i) => `[v${i}]`).join("")}xstack=inputs=${files.length}:layout=${layout}:fill=black[o]` : ";[v0]null[o]");
+    execFileSync("ffmpeg", ["-y", "-v", "error", ...ins, "-filter_complex", graph, "-map", "[o]", "-frames:v", "1", sheet]);
+    console.log(`${sheet} (3 a row): ${shots.map(([id, f]) => `${id} ${f}`).join(", ")}`);
+  }
+  await seams();
+  console.log(problems.length ? `check: ${problems.length} to fix. Fix them all (and what the sheet shows), then check once more` : "check: ok, build next");
+};
+
 const build = async () => {
+  const quiet = deadAir();
+  if (quiet.length) {
+    for (const q of quiet) console.log(`DEAD AIR ${q}`);
+    console.log("build refused: fix every DEAD AIR line first (the voice must carry each scene to its cut)");
+    process.exitCode = 1;
+    return;
+  }
+  const type = headlineType();
+  if (type.length) {
+    for (const l of type) console.log(`HEADLINE TYPE ${l}`);
+    console.log("build refused: give every headline the video's look first (house problemText / headText, KIT.md)");
+    process.exitCode = 1;
+    return;
+  }
+  const typed = STRICT_TEXT ? hardCoded().filter((l) => l.startsWith("HARD-CODED TEXT")) : [];
+  if (typed.length) {
+    for (const l of typed) console.log(l);
+    console.log("build refused: every word on screen must be editable. Move each HARD-CODED TEXT into the scene's props (or `shared`) in video.json, label it in the scene's `labels`, and read it from props");
+    process.exitCode = 1;
+    return;
+  }
+  if (STRICT_TEXT) { // a new video by the agent; a person's edit of an older one is never refused
+    const bad = [...cameraOrigin().map((l) => `CAMERA ${l}`), ...(await audit()).problems];
+    if (bad.length) {
+      for (const l of bad) console.log(l);
+      console.log("build refused: fix every line above together, then build again");
+      process.exitCode = 1;
+      return;
+    }
+  }
   for (const s of spec.scenes) await renderScene(s); // anything Lambda didn't do
   const list = path.join(OUT, "concat.txt");
   writeFileSync(list, spec.scenes.map((s) => `file '${cached(s)}'`).join("\n"));
@@ -220,7 +375,7 @@ const build = async () => {
   const mix = ["public/audio/mix.wav", "public/audio/mix.mp3"].find(existsSync);
   const final = path.join(OUT, "final.mp4");
   execFileSync("ffmpeg", ["-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", list, ...(mix ? ["-i", mix] : []),
-    "-vf", vf, "-c:v", "libx264", "-crf", "16", "-preset", process.env.PRESET || "veryfast",
+    "-vf", vf, "-c:v", "libx264", "-crf", "14", "-preset", process.env.PRESET || "slow", "-tune", "animation",
     "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
     ...(mix ? ["-map", "0:v", "-map", "1:a", "-c:a", "aac", "-b:a", "192k", "-t", String(total / fps)] : ["-an"]),
     "-movflags", "+faststart", final]);
@@ -270,6 +425,6 @@ const edges = (file) => {
   return Number((out.match(/YAVG=([\d.]+)/) || [])[1] || 0);
 };
 
-const cmds = { status, still, scene, seams, build };
-if (!cmds[cmd]) { console.error(`unknown command "${cmd}" (status | still | scene | seams | build)`); process.exit(1); }
+const cmds = { status, check, still, scene, seams, build };
+if (!cmds[cmd]) { console.error(`unknown command "${cmd}" (status | check | still | scene | seams | build)`); process.exit(1); }
 try { await cmds[cmd](); } catch (e) { console.error(`error: ${e.message.split("\n")[0]}`); process.exit(1); }

@@ -52,7 +52,8 @@ export const Wipe: React.FC<{ x: number; y: number; p: number; children: React.R
   <AbsoluteFill style={{ clipPath: `circle(${p * 2300}px at ${x}px ${y}px)` }}>{children}</AbsoluteFill>
 );
 
-/** Follow camera from keyframes [frame, focusX, focusY, zoom]; eased between keys. Returns a CSS transform. */
+/** Follow camera from keyframes [frame, focusX, focusY, zoom]; eased between keys. Spread `.style` on the moving
+ *  layer (its transform with the top-left origin it needs); a bare `.transform` needs transformOrigin "0 0" beside it. */
 export type CamKey = [number, number, number, number];
 export const camAt = (frame: number, keys: CamKey[]) => {
   let v = keys[keys.length - 1].slice(1) as number[];
@@ -61,7 +62,8 @@ export const camAt = (frame: number, keys: CamKey[]) => {
     if (frame <= f1) { const k = ease(frame, f0, f1, 0, 1); v = a.map((x, j) => x + (b[j] - x) * k); break; }
   }
   const [fx, fy, z] = v;
-  return { fx, fy, z, transform: `translate(${960 - fx * z}px, ${540 - fy * z}px) scale(${z})` };
+  const transform = `translate(${960 - fx * z}px, ${540 - fy * z}px) scale(${z})`;
+  return { fx, fy, z, transform, style: { transform, transformOrigin: "0 0" } as React.CSSProperties };
 };
 
 /** CSS matrix3d that maps a w × h element (origin 0 0) onto four points [tl, tr, br, bl]. */

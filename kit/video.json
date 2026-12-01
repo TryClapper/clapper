@@ -49,6 +49,12 @@
      "bug",
      "checkout.spec · 3 failing"
     ]
+   },
+   "labels": {
+    "pre": "Headline",
+    "em": "Headline, highlighted",
+    "caption": "Caption",
+    "header": "Window title"
    }
   },
   {
@@ -95,6 +101,14 @@
     ],
     "punchPre": "And you find out",
     "punchEm": "too late."
+   },
+   "labels": {
+    "head": "Headline",
+    "problems.*.0": "Problem",
+    "problems.*.1": "What it does",
+    "problems.*.3": "Evidence",
+    "punchPre": "Punch line",
+    "punchEm": "Punch line, highlighted"
    }
   },
   {
@@ -307,7 +321,68 @@
        ]
       ]
      }
-    ]
+    ],
+    "ui": {
+     "share": "Share",
+     "running": "Running…",
+     "completed": "Completed",
+     "items": "items",
+     "queued": "Queued",
+     "progress": "Running",
+     "done": "Done",
+     "live": "Live",
+     "evaluating": "evaluating…",
+     "improved": "Improved",
+     "sideTitle": "Highlights",
+     "step": "Step"
+    }
+   },
+   "labels": {
+    "app.brand": "App name",
+    "app.user": "Signed-in user",
+    "app.org": "Company",
+    "nav.*.0": "Menu group",
+    "nav.*.1.*.0": "Menu item",
+    "list.url": "Address bar",
+    "list.title": {
+     "label": "Page title",
+     "max": 30
+    },
+    "list.action": {
+     "label": "Button",
+     "max": 16
+    },
+    "list.items.*.0": "Queue name",
+    "list.items.*.1": "Queue detail",
+    "list.rows.*.0": "Check",
+    "list.rows.*.1": "Check result",
+    "report.title": {
+     "label": "Report title",
+     "max": 30
+    },
+    "report.stats.*.0": "Stat",
+    "report.stats.*.4": "Stat change",
+    "tours.*.eyebrow": "Callout eyebrow",
+    "tours.*.title": {
+     "label": "Callout title",
+     "max": 30
+    },
+    "tours.*.body": {
+     "label": "Callout text",
+     "max": 70
+    },
+    "ui.share": "Share button",
+    "ui.running": "Button while running",
+    "ui.completed": "Button when done",
+    "ui.items": "Item count word",
+    "ui.queued": "Queued badge",
+    "ui.progress": "Running badge",
+    "ui.done": "Done badge",
+    "ui.live": "Live badge",
+    "ui.evaluating": "Checking note",
+    "ui.improved": "Chart badge",
+    "ui.sideTitle": "Side panel title",
+    "ui.step": "Callout step word"
    }
   },
   {
@@ -325,7 +400,21 @@
     "em": "without the surprises.",
     "button": "Start free",
     "sub": "No credit card",
-    "command": "$ acme run --all"
+    "command": "$ acme run --all",
+    "commandNote": "✓ 1-click"
+   },
+   "labels": {
+    "word1": "Wordmark",
+    "word2": "Wordmark end",
+    "pre": "Promise",
+    "em": "Promise, highlighted",
+    "button": {
+     "label": "Button",
+     "max": 18
+    },
+    "sub": "Under the button",
+    "command": "Command",
+    "commandNote": "After the command"
    }
   }
  ]

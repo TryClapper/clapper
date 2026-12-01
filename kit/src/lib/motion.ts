@@ -83,3 +83,43 @@ export const pressFx = (frame: number, at: number) => {
     squish: interpolate(t, [-3, 1, 7], [1, 0.84, 1], c),
   };
 };
+
+// ---------- cinematic curves (used by src/lib/cine.tsx) ----------
+// Springs overshoot and cubic ease-in-out starts and stops evenly; premium motion arrives fast and lands long.
+// CURVE.out for anything arriving, CURVE.inOut for camera and morphs, CURVE.in for exits.
+export const CURVE = {
+  out: Easing.bezier(0.16, 1, 0.3, 1), // expo-out: quick start, long soft landing (arrivals, reveals)
+  soft: Easing.bezier(0.33, 1, 0.68, 1), // cubic-out: gentler arrivals (small UI changes)
+  inOut: Easing.bezier(0.65, 0, 0.35, 1), // camera moves, morphs, rack focus
+  in: Easing.bezier(0.7, 0, 0.84, 0), // exits: leave quickly, never linger
+};
+
+/** interpolate with a curve, clamped both sides. */
+export const tween = (frame: number, f0: number, f1: number, a: number, b: number, curve: (t: number) => number = CURVE.out) =>
+  interpolate(frame, [f0, f1], [a, b], { easing: curve, extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+
+/** Critically damped settle 0 → 1 (no overshoot, no wobble): for things that must land still. */
+export const settle = (frame: number, fps: number, delay = 0, dur = 40) =>
+  spring({ frame: frame - delay, fps, durationInFrames: dur, config: { damping: 200, stiffness: 90, mass: 1 } });
+
+/** A value through keyframes [[frame, value], …] that never stops between keys: monotone cubic (Fritsch–Carlson),
+ *  so speed carries through the middle keys and never overshoots one. Eases in at the first key and out at the last
+ *  (unless `open` keeps it moving there). This is what makes a camera one continuous move instead of a chain of
+ *  separate eases that each stop. */
+export const glide = (frame: number, keys: [number, number][], open: { start?: boolean; end?: boolean } = {}) => {
+  const n = keys.length;
+  if (n === 1 || frame <= keys[0][0]) return keys[0][1];
+  if (frame >= keys[n - 1][0]) return keys[n - 1][1];
+  const x = keys.map((k) => k[0]), y = keys.map((k) => k[1]);
+  const d = x.slice(0, -1).map((_, i) => (y[i + 1] - y[i]) / (x[i + 1] - x[i]));
+  const m = x.map((_, i) => (i === 0 ? (open.start ? d[0] : 0) : i === n - 1 ? (open.end ? d[n - 2] : 0) : d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2));
+  for (let i = 0; i < n - 1; i++) {
+    if (d[i] === 0) { m[i] = 0; m[i + 1] = 0; continue; }
+    const a = m[i] / d[i], b = m[i + 1] / d[i], s = a * a + b * b;
+    if (s > 9) { const k = 3 / Math.sqrt(s); m[i] = k * a * d[i]; m[i + 1] = k * b * d[i]; }
+  }
+  let i = 0;
+  while (frame > x[i + 1]) i++;
+  const h = x[i + 1] - x[i], t = (frame - x[i]) / h, t2 = t * t, t3 = t2 * t;
+  return (2 * t3 - 3 * t2 + 1) * y[i] + (t3 - 2 * t2 + t) * h * m[i] + (-2 * t3 + 3 * t2) * y[i + 1] + (t3 - t2) * h * m[i + 1];
+};

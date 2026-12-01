@@ -11,8 +11,10 @@ from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field
 
-Model = Literal["claude-opus-5-5", "claude-sonnet-5-5"]
-MODELS: tuple[Model, ...] = ("claude-opus-5-5", "claude-sonnet-5-5")
+Model = str
+"""a model id from :data:`launchframe_providers.models.CATALOG` (Claude, or another through OpenRouter)"""
+MODELS: tuple[str, ...] = ("claude-opus-5-5", "claude-sonnet-5-5")
+"""the Claude models (every model the admin can pick: :mod:`launchframe_providers.models`)"""
 Effort = Literal["low", "medium", "high", "xhigh", "max"]
 Source = Literal["live", "replay", "fake"]
 
@@ -65,6 +67,12 @@ class LlmRequest(BaseModel):
     messages: list[LlmMessage]
     maxTokens: int = Field(gt=0)
     meta: LlmMeta | None = None
+    thinking: Literal["adaptive", "disabled"] | None = None
+    """``None`` = adaptive (the default everywhere). ``disabled`` for small picks on models that allow it
+    (Claude Haiku 5.5 at effort high or below); left out of the cassette key when ``None``."""
+    outputSchema: dict[str, Any] | None = None
+    """A JSON schema the reply must follow (``output_config.format``): the answer is one text block of
+    valid JSON. Left out of the cassette key when ``None``."""
 
 
 class Usage(BaseModel):

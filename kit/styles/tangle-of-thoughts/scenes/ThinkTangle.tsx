@@ -4,6 +4,7 @@ import { ArrowDown, CircleX, Sparkle, Stamp } from "lucide-react";
 import { SceneShell } from "../lib/SceneShell";
 import { ease, enter, shake } from "../lib/motion";
 import { brand } from "../lib/spec";
+import { ROLE } from "../lib/house";
 import { Blur } from "../lib/fx";
 import { ExitToProduct, LightStage, Punch } from "../lib/exit";
 import { QUESTION, QuestionCard, THOUGHTS, TH_EDGES, TH_H, ThoughtCard, bend, cubicD, thC, thW } from "../lib/thoughts";
@@ -13,11 +14,14 @@ import { QUESTION, QuestionCard, THOUGHTS, TH_EDGES, TH_H, ThoughtCard, bend, cu
 // WHY it's hard: a quick answer slides in — "10 tips for expanding to Europe" — confident and generic. It reaches for
 // your thoughts and misses each one (it never asked about your runway, never saw the pilot churn, assumed a big team).
 // WHAT it leads to: a decision made on a good-enough answer, and what that costs. Punch, then the shared exit.
+// Every word is a prop or shared (the question and thoughts): `answer` = the quick answer's { tag, badge, title },
+// `misses` = what it got wrong about thoughts 1, 3 and 2 (in that order), `tips`, `chain`, `punchPre`/`punchEm`.
 export const T = { q: [8, 52] as const, nodes: 62, edges: 86, ans: 214, tips: 236, miss: [338, 368, 398], decide: [446, 506, 566], punch: 646, exit: 770 };
 const ANS = { x: 1380, y: 210, w: 470 };
-const MISS: [number, string][] = [[0, "never asked"], [2, "never saw it"], [1, "assumed a big team"]];
+const MISS_AT = [0, 2, 1]; // the thoughts the quick answer misses, in order
 
-export const ThinkTangle: React.FC<{ tips: string[]; chain: [string, string][]; punchPre: string; punchEm: string }> = ({ tips, chain, punchPre, punchEm }) => {
+export const ThinkTangle: React.FC<{ tips: string[]; chain: [string, string][]; punchPre: string; punchEm: string; misses: string[]; answer: { tag: string; badge: string; title: string } }> = ({ tips, chain, punchPre, punchEm, misses, answer: words }) => {
+  const MISS: [number, string][] = MISS_AT.map((n, k) => [n, misses?.[k] ?? ""]);
   const f = useCurrentFrame();
   const { fps } = useVideoConfig();
   const shown = Math.round(ease(f, T.q[0], T.q[1], 0, QUESTION.length));
@@ -46,7 +50,7 @@ export const ThinkTangle: React.FC<{ tips: string[]; chain: [string, string][]; 
         return (
           <div key={i} style={{ transform: bad > 0 ? shake(f, T.miss[k], 5, 0.15) : undefined }}>
             <ThoughtCard i={i} x={x + dx} y={y + dy} opacity={f < at ? 0 : Math.min(1, q * 1.5)} scale={0.85 + 0.15 * q} bad={bad}
-              badge={bad > 0 ? <span style={{ display: "inline-flex", alignItems: "center", gap: 6, marginLeft: 4, background: brand.danger, color: "#fff", borderRadius: 999, padding: "3px 10px", fontSize: 15, fontWeight: 700, transform: `scale(${0.6 + 0.4 * bad})` }}><CircleX size={15} />{MISS[k][1]}</span> : undefined} />
+              badge={bad > 0 ? <span style={{ display: "inline-flex", alignItems: "center", gap: 6, marginLeft: 4, background: brand.danger, color: "#fff", borderRadius: 999, padding: "3px 10px", ...ROLE.uiStrong, fontSize: 15, transform: `scale(${0.6 + 0.4 * bad})` }}><CircleX size={15} />{MISS[k][1]}</span> : undefined} />
           </div>
         );
       })}
@@ -57,10 +61,10 @@ export const ThinkTangle: React.FC<{ tips: string[]; chain: [string, string][]; 
   // the quick answer: confident, generic, instant
   const answer = f >= T.ans && (
     <Blur id="ans" vx={aqV} k={0.3} style={{ position: "absolute", left: ANS.x + (1 - aq) * 600, top: ANS.y, width: ANS.w }}>
-      <div style={{ background: "#fff", borderRadius: 20, boxShadow: "0 30px 60px -30px rgba(31,30,29,0.5), 0 0 0 1px rgba(31,30,29,0.06)", padding: "18px 22px", fontFamily: brand.font, color: brand.fg }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 16, color: brand.muted, fontWeight: 600 }}><Sparkle size={18} color="#8C8C8C" />Quick answer · 2 sec
-          <span style={{ marginLeft: "auto", background: brand.tint, borderRadius: 999, padding: "3px 10px", fontSize: 14 }}>Sounds right</span></div>
-        <div style={{ fontSize: 23, fontWeight: 800, marginTop: 10, letterSpacing: -0.5 }}>10 tips for expanding to Europe</div>
+      <div style={{ background: "#fff", borderRadius: 20, boxShadow: "0 30px 60px -30px rgba(31,30,29,0.5), 0 0 0 1px rgba(31,30,29,0.06)", padding: "18px 22px", ...ROLE.ui, color: brand.fg }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 16, color: brand.muted, fontWeight: 500 }}><Sparkle size={18} color="#8C8C8C" />{words?.tag}
+          <span style={{ marginLeft: "auto", background: brand.tint, borderRadius: 999, padding: "3px 10px", fontSize: 14 }}>{words?.badge}</span></div>
+        <div style={{ ...ROLE.uiStrong, fontSize: 23, marginTop: 10 }}>{words?.title}</div>
         {tips.map((t, i) => {
           const at = T.tips + i * 7; if (f < at) return null;
           return <div key={t} style={{ fontSize: 18, color: brand.muted, marginTop: 7, opacity: ease(f, at, at + 6, 0, 1) }}>{i + 1}. {t}</div>;
@@ -71,7 +75,7 @@ export const ThinkTangle: React.FC<{ tips: string[]; chain: [string, string][]; 
 
   // what a good-enough answer leads to
   const consequence = (
-    <div style={{ position: "absolute", left: ANS.x, top: 610, width: ANS.w, display: "flex", flexDirection: "column", alignItems: "stretch", fontFamily: brand.font }}>
+    <div style={{ position: "absolute", left: ANS.x, top: 610, width: ANS.w, display: "flex", flexDirection: "column", alignItems: "stretch", ...ROLE.ui }}>
       {chain.map(([title, sub], i) => {
         const at = T.decide[i]; if (f < at) return null;
         const q = enter(f, fps, at), last = i === chain.length - 1;
@@ -81,7 +85,7 @@ export const ThinkTangle: React.FC<{ tips: string[]; chain: [string, string][]; 
             <div style={{ display: "flex", alignItems: "center", gap: 14, borderRadius: 16, padding: "14px 18px", transform: `translateY(${(1 - q) * 24}px) ${last ? shake(f, at, 7, 0.2) : ""}`,
               background: last ? brand.danger : "#fff", color: last ? "#fff" : brand.fg, border: last ? "none" : "1.5px solid #FCA5A5", boxShadow: "0 16px 30px -20px rgba(220,38,38,0.6)" }}>
               {i === 0 && <Stamp size={22} color={brand.danger} />}
-              <div><div style={{ fontSize: 21, fontWeight: 800 }}>{title}</div><div style={{ fontSize: 16, opacity: 0.8 }}>{sub}</div></div>
+              <div><div style={{ ...ROLE.uiStrong, fontSize: 21 }}>{title}</div><div style={{ fontSize: 16, opacity: 0.8 }}>{sub}</div></div>
             </div>
           </div>
         );

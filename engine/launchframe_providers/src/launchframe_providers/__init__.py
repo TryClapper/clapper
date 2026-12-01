@@ -114,7 +114,11 @@ def create_llm_client(
             if sink is not None
             else JsonlCostSink(os.environ.get("LF_LLM_LEDGER") or default_ledger_path())
         )
-        inner: LlmClient = live if live is not None else AnthropicLlm()
+        inner: LlmClient
+        if live is not None:
+            inner = live
+        else:
+            inner = AnthropicLlm()
         if calls is not None:
             # inside the budget guard: budget refusals are not API calls; API errors are logged
             inner = LoggedClient(inner, calls, "live" if m == "live" else "record")

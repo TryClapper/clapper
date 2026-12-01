@@ -17,6 +17,9 @@ import { brand } from "../lib/spec";
 // answering → its thinking is visible while it reads your files and the web → it pushes back on your plan → it builds
 // a decision model you can test (drag churn down, the recommendation flips). Ends with a circle wipe from the
 // recommendation into the CTA backdrop. Captions on the stage carry the story (no voiceover in this cut).
+// Every word is a prop: `user`, `project`, `recents`, and `copy` (the app's chrome, the chat, the thinking lines, the
+// project's files, the decision model and the stage captions; see the Copy type). Keep each line about as long as the
+// example's: messages are stacked from measured heights (H, Y, GAP).
 const C = { win: "#FAF9F5", side: "#F2F0E9", line: "#E6E3DA", text: "#1F1E1D", text2: "#6F6B63", text3: "#9A958B", accent: "#D97757", tint: "#EFEDE5", user: "#ECE9E0", green: "#3F8F6B", amber: "#B7791F" };
 const WIN = { x: 110, y: 150, w: 1700, h: 860 }, TB = 44, SB = 270;
 const COL = { x: 420, w: 600 };
@@ -32,13 +35,21 @@ const TRACK = { x: PANEL.x + 36, w: 658, y: PANEL.y + 234 };
 export const B = { type: 64, cps: 1.6, send: 120, bubble: 126, ask: 150, chips: 198, pick: 236, bubble2: 242, scroll: [254, 284] as const, scrollBy: -220,
   think: 262, lines: [274, 306, 338, 370], thought: 420, reply: 470, card: 540, swapOut: [572, 592] as const, swapIn: [588, 620] as const, grab: 698, drag: [700, 752] as const };
 const END_WIPE = [LEAD + 862, LEAD + 880] as const;
-const PROMPT = "Should we expand to Europe now, or wait? It's all in the project.";
-const ASK = "Before I dig in: is year one about revenue, or about learning which market works?";
-const THINK: [LucideIcon, string][] = [[FileSpreadsheet, "Pilot churn spikes in month 2: onboarding, not demand."], [Presentation, "14 months of runway covers one new market, not two."],
-  [StickyNote, "Interviews: French buyers expect local support."], [Globe, "Searched the web · 6 sources on EU launch costs"]];
-const REPLY_A = "I'd ", REPLY_B = "push back", REPLY_C = " on France first. Your UK pilot says fix onboarding before you add a second market.";
-const FILES: [LucideIcon, string, string][] = [[FileSpreadsheet, "UK pilot results.xlsx", "1,240 accounts · 6 months"], [Presentation, "Board deck · Q3.pdf", "18 pages"], [StickyNote, "Customer interviews.docx", "12 calls"], [FileText, "Pricing notes.md", "EUR / GBP options"]];
-const CAPS: [number, string][] = [[-18, "Bring your context."], [132, "It asks before it answers."], [262, "You can see how it thinks."], [466, "It pushes back."], [604, "And builds something you can test."], [772, "Think it through, together."]];
+const THINK_ICONS: LucideIcon[] = [FileSpreadsheet, Presentation, StickyNote, Globe];
+const FILE_ICONS: LucideIcon[] = [FileSpreadsheet, Presentation, StickyNote, FileText];
+const NAV_ICONS: LucideIcon[] = [MessageSquare, FolderOpen, Shapes];
+const CAP_AT = [-18, 132, 262, 466, 604, 772]; // when each stage caption comes in
+/** Every word the scene shows. `askAbout` fills in {project}; `reply` is [before, the highlighted words, after];
+ *  `go` / `wait` are the recommendation [title, note] once churn is low enough / before. */
+type Copy = {
+  url: string; app: string; newChat: string; nav: [string, string, string]; recentsLabel: string; plan: string; projectMeta: string;
+  prompt: string; ask: string; chips: [string, string]; pick: string; thinking: string; thought: string; thoughts: string[];
+  reply: [string, string, string]; card: string; cardSub: string; replyTo: string; askAbout: string; extended: string;
+  projectWord: string; instructionsLabel: string; instructions: string; knowledgeLabel: string; fileCount: string; reading: string;
+  files: [string, string][]; interactive: string; publish: string; modelTitle: string; modelSub: string; churnLabel: string;
+  runwayLabel: string; paths: [string, string, string]; months: string; recLabel: string; go: [string, string]; wait: [string, string];
+  captions: string[];
+};
 
 const F: [number, number, number] = [960, 540, 1], Tz: [number, number, number] = [720, 930, 1.35], Cz: [number, number, number] = [720, 520, 1.3], Az: [number, number, number] = [1425, 530, 1.18];
 const KEYS: [number, [number, number, number]][] = [[0, F], [56, F], [74, Tz], [118, Tz], [138, F], [146, F], [168, Cz], [452, Cz], [474, F], [600, F], [626, Az], [860, Az], [880, Az]];
@@ -72,7 +83,13 @@ const Tile: React.FC<{ Icon: LucideIcon; size?: number; tone?: string; bg?: stri
   <span style={{ width: size, height: size, borderRadius: size * 0.28, background: bg, display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><Icon size={size * 0.56} color={tone} strokeWidth={2.1} /></span>
 );
 
-export const ThinkApp: React.FC<{ user: string; project: string; recents: string[] }> = ({ user, project, recents }) => {
+export const ThinkApp: React.FC<{ user: string; project: string; recents: string[]; copy: Copy }> = ({ user, project, recents, copy }) => {
+  const w = (copy ?? {}) as Copy;
+  const PROMPT = w.prompt ?? "", ASK = w.ask ?? "";
+  const THINK: [LucideIcon, string][] = THINK_ICONS.map((I, i) => [I, w.thoughts?.[i] ?? ""]);
+  const [REPLY_A, REPLY_B, REPLY_C] = w.reply ?? ["", "", ""];
+  const FILES: [LucideIcon, string, string][] = FILE_ICONS.map((I, i) => [I, w.files?.[i]?.[0] ?? "", w.files?.[i]?.[1] ?? ""]);
+  const CAPS: [number, string][] = CAP_AT.map((at, i) => [at, w.captions?.[i] ?? ""]);
   const raw = useCurrentFrame();
   const f = Math.max(0, raw - LEAD);
   const { fps } = useVideoConfig();
@@ -92,23 +109,23 @@ export const ThinkApp: React.FC<{ user: string; project: string; recents: string
       boxShadow: "0 0 0 1px rgba(0,0,0,0.4), 0 60px 140px -40px rgba(0,0,0,0.85)" }}>
       <div style={{ height: TB, display: "flex", alignItems: "center", gap: 8, padding: "0 18px", background: "#EDEBE3", borderBottom: `1px solid ${C.line}` }}>
         {["#E8705F", "#E9B949", "#71B562"].map((c) => <span key={c} style={{ width: 12, height: 12, borderRadius: 6, background: c }} />)}
-        <span style={{ marginLeft: 560, width: 420, height: 28, borderRadius: 8, background: "#F8F7F2", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 15, color: C.text2, fontFamily: brand.mono }}>claude.ai/project/europe-expansion</span>
+        <span style={{ marginLeft: 560, width: 420, height: 28, borderRadius: 8, background: "#F8F7F2", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 15, color: C.text2, fontFamily: brand.mono }}>{w.url}</span>
       </div>
       <div style={{ position: "absolute", left: 0, top: TB, width: SB, bottom: 0, background: C.side, borderRight: `1px solid ${C.line}` }}>
         <div style={{ position: "absolute", left: SIDEBAR_LOGO.x - WIN.x, top: SIDEBAR_LOGO.y - WIN.y - TB, display: "flex", alignItems: "center", gap: 12 }}>
-          <BrandMark size={SIDEBAR_LOGO.size} color={C.text} /><span style={{ fontSize: 26, fontWeight: 800, letterSpacing: -0.8 }}>Claude</span></div>
+          <BrandMark size={SIDEBAR_LOGO.size} color={C.text} /><span style={{ fontSize: 26, fontWeight: 800, letterSpacing: -0.8 }}>{w.app}</span></div>
         <div style={{ position: "absolute", left: 18, right: 18, top: 72, height: 44, display: "flex", alignItems: "center", gap: 12, padding: "0 10px", fontSize: 18, fontWeight: 600 }}>
-          <span style={{ width: 28, height: 28, borderRadius: 14, background: C.accent, display: "flex", alignItems: "center", justifyContent: "center" }}><Plus size={18} color="#fff" strokeWidth={2.6} /></span>New chat</div>
-        {([[MessageSquare, "Chats"], [FolderOpen, "Projects"], [Shapes, "Artifacts"]] as [LucideIcon, string][]).map(([I, l], i) => (
-          <div key={l} style={{ position: "absolute", left: 18, right: 18, top: 128 + i * 42, height: 36, borderRadius: 10, padding: "0 10px", display: "flex", alignItems: "center", gap: 14, fontSize: 18,
+          <span style={{ width: 28, height: 28, borderRadius: 14, background: C.accent, display: "flex", alignItems: "center", justifyContent: "center" }}><Plus size={18} color="#fff" strokeWidth={2.6} /></span>{w.newChat}</div>
+        {NAV_ICONS.map((I, i) => [I, w.nav?.[i] ?? ""] as [LucideIcon, string]).map(([I, l], i) => (
+          <div key={i} style={{ position: "absolute", left: 18, right: 18, top: 128 + i * 42, height: 36, borderRadius: 10, padding: "0 10px", display: "flex", alignItems: "center", gap: 14, fontSize: 18,
             color: i === 1 ? C.text : C.text2, fontWeight: i === 1 ? 700 : 400, background: i === 1 ? "#E6E2D7" : "transparent" }}><I size={20} />{l}</div>
         ))}
-        <div style={{ position: "absolute", left: 28, top: 278, fontSize: 14, fontWeight: 700, letterSpacing: 0.8, color: C.text3, textTransform: "uppercase" }}>Recents</div>
+        <div style={{ position: "absolute", left: 28, top: 278, fontSize: 14, fontWeight: 700, letterSpacing: 0.8, color: C.text3, textTransform: "uppercase" }}>{w.recentsLabel}</div>
         {recents.map((r, i) => (
           <div key={r} style={{ position: "absolute", left: 18, right: 18, top: 306 + i * 40, height: 36, borderRadius: 10, padding: "0 10px", display: "flex", alignItems: "center", fontSize: 17, whiteSpace: "nowrap", overflow: "hidden" }}>{r}</div>
         ))}
         <div style={{ position: "absolute", left: 22, bottom: 22, display: "flex", alignItems: "center", gap: 12 }}>
-          <Persona name={user} size={40} bg="#F6D5C7" /><div><div style={{ fontSize: 17, fontWeight: 700 }}>{user}</div><div style={{ fontSize: 14, color: C.text2 }}>Pro plan</div></div></div>
+          <Persona name={user} size={40} bg="#F6D5C7" /><div><div style={{ fontSize: 17, fontWeight: 700 }}>{user}</div><div style={{ fontSize: 14, color: C.text2 }}>{w.plan}</div></div></div>
       </div>
       {/* project header over the chat column */}
       <div style={{ position: "absolute", left: SB + 40, top: TB + 18, display: "flex", alignItems: "center", gap: 10, fontSize: 17, color: C.text2 }}><FolderOpen size={18} />{project}</div>
@@ -123,7 +140,7 @@ export const ThinkApp: React.FC<{ user: string; project: string; recents: string
       {hero > 0 && (
         <div style={{ position: "absolute", left: COL.x, width: COL.w, top: 430, textAlign: "center", opacity: hero }}>
           <div style={{ display: "inline-flex", alignItems: "center", gap: 14 }}><BrandMark size={40} color={C.text} /><span style={{ fontSize: 44, fontWeight: 600, letterSpacing: -1.4 }}>{project}</span></div>
-          <div style={{ fontSize: 19, color: C.text2, marginTop: 10 }}>4 files · instructions set</div>
+          <div style={{ fontSize: 19, color: C.text2, marginTop: 10 }}>{w.projectMeta}</div>
         </div>
       )}
       <div style={{ position: "absolute", left: 0, top: scroll, width: 1920, height: 1080 }}>
@@ -134,16 +151,16 @@ export const ThinkApp: React.FC<{ user: string; project: string; recents: string
         )}
         {f >= B.ask - 4 && <div style={{ position: "absolute", left: COL.x, top: Y.ask + 4, opacity: ease(f, B.ask - 4, B.ask + 2, 0, 1) }}><BrandMark size={28} color={C.text} /></div>}
         {f >= B.ask && <div style={{ position: "absolute", left: COL.x + 44, width: COL.w - 44, top: Y.ask, fontSize: 21, lineHeight: 1.45 }}>{typed(ASK, f, B.ask, 2)}</div>}
-        {f >= B.chips && ["Revenue", "Learning"].map((l, i) => {
+        {f >= B.chips && (w.chips ?? ["", ""]).map((l, i) => {
           const q = enter(f, fps, B.chips + i * 4), picked = i === 1 && f >= B.pick + 2;
           return (
-            <div key={l} style={{ position: "absolute", left: COL.x + 44 + i * 132, top: Y.chips, width: i ? 130 : 120, height: 42, borderRadius: 21, border: `1.5px solid ${picked ? C.accent : C.line}`, background: picked ? "#F8E4DA" : "#fff",
+            <div key={i} style={{ position: "absolute", left: COL.x + 44 + i * 132, top: Y.chips, width: i ? 130 : 120, height: 42, borderRadius: 21, border: `1.5px solid ${picked ? C.accent : C.line}`, background: picked ? "#F8E4DA" : "#fff",
               display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18, fontWeight: 700, color: picked ? C.accent : C.text, opacity: Math.min(1, q * 1.5), transform: `scale(${(0.85 + 0.15 * q) * (i === 1 ? pressFx(f, B.pick).scale : 1)})` }}>{l}</div>
           );
         })}
         {f >= B.bubble2 && (
           <div style={{ position: "absolute", left: COL.x, width: COL.w, top: Y.bubble2, display: "flex", justifyContent: "flex-end", opacity: Math.min(1, bub2 * 1.4), transform: `translateY(${(1 - bub2) * 24}px)` }}>
-            <div style={{ background: C.user, borderRadius: 20, padding: "12px 20px", fontSize: 20 }}>Learning, mostly.</div>
+            <div style={{ background: C.user, borderRadius: 20, padding: "12px 20px", fontSize: 20 }}>{w.pick}</div>
           </div>
         )}
         {f >= B.think && (() => {
@@ -151,7 +168,7 @@ export const ThinkApp: React.FC<{ user: string; project: string; recents: string
           return (
             <div style={{ position: "absolute", left: COL.x + 44, width: COL.w - 44, top: Y.think, borderRadius: 16, border: `1px solid ${C.line}`, background: "#F5F3EC", padding: "12px 18px 14px", opacity: Math.min(1, q * 1.5), transform: `translateY(${(1 - q) * 20}px)` }}>
               <div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 16, fontWeight: 700, color: C.text2 }}>
-                {done ? <CircleCheck size={18} color={C.green} /> : <Spinner frame={f} color={C.accent} size={18} />}{done ? "Thought for 14 seconds" : "Thinking…"}<Brain size={16} style={{ marginLeft: "auto" }} color={C.text3} /></div>
+                {done ? <CircleCheck size={18} color={C.green} /> : <Spinner frame={f} color={C.accent} size={18} />}{done ? w.thought : w.thinking}<Brain size={16} style={{ marginLeft: "auto" }} color={C.text3} /></div>
               {THINK.map(([I, l], i) => {
                 const at = B.lines[i]; if (f < at) return null;
                 return <div key={i} style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 10, fontSize: 17, color: i === 3 ? C.text2 : C.text, opacity: ease(f, at, at + 8, 0, 1) }}>
@@ -172,7 +189,7 @@ export const ThinkApp: React.FC<{ user: string; project: string; recents: string
             <div style={{ position: "absolute", left: COL.x + 44, width: 420, top: Y.card, height: 64, borderRadius: 14, border: `1.5px solid ${open ? C.accent : C.line}`, background: "#fff",
               display: "flex", alignItems: "center", gap: 14, padding: "0 14px", opacity: Math.min(1, q * 1.5), transform: `scale(${0.92 + 0.08 * q})`, transformOrigin: "left center" }}>
               <Tile Icon={Shapes} size={40} tone={C.accent} bg="#F8E4DA" />
-              <div><div style={{ fontSize: 18, fontWeight: 800 }}>Decision model</div><div style={{ fontSize: 14, color: C.text2 }}>Interactive · drag to test</div></div>
+              <div><div style={{ fontSize: 18, fontWeight: 800 }}>{w.card}</div><div style={{ fontSize: 14, color: C.text2 }}>{w.cardSub}</div></div>
             </div>
           );
         })()}
@@ -184,12 +201,12 @@ export const ThinkApp: React.FC<{ user: string; project: string; recents: string
   const composer = (
     <div style={{ position: "absolute", left: COMP.x, top: COMP.y, width: COMP.w, height: COMP.h, borderRadius: 22, background: "#fff", border: `1px solid ${C.line}`, boxShadow: "0 12px 34px -18px rgba(60,40,20,0.35)", fontFamily: brand.font }}>
       <div style={{ position: "absolute", left: 22, top: 18, right: 22, fontSize: 20, lineHeight: 1.4, color: promptShown ? C.text : C.text3, height: 56, overflow: "hidden" }}>
-        {promptShown || (sent ? "Reply to Claude…" : `Ask about ${project}…`)}
+        {promptShown || (sent ? w.replyTo : (w.askAbout ?? "").replace("{project}", project))}
         {!sent && f >= B.type - 6 && promptShown.length < PROMPT.length && <span style={{ color: C.accent, opacity: Math.floor(f / 15) % 2 ? 0 : 1 }}>▍</span>}
       </div>
       <div style={{ position: "absolute", left: 16, right: 16, bottom: 12, height: 38, display: "flex", alignItems: "center", gap: 10 }}>
         <span style={{ width: 36, height: 36, borderRadius: 10, border: `1px solid ${C.line}`, display: "flex", alignItems: "center", justifyContent: "center" }}><Plus size={18} color={C.text2} /></span>
-        <span style={{ height: 36, borderRadius: 10, border: `1px solid ${C.line}`, display: "flex", alignItems: "center", gap: 8, padding: "0 12px", fontSize: 15, fontWeight: 600, color: C.text2 }}><Brain size={16} />Extended thinking</span>
+        <span style={{ height: 36, borderRadius: 10, border: `1px solid ${C.line}`, display: "flex", alignItems: "center", gap: 8, padding: "0 12px", fontSize: 15, fontWeight: 600, color: C.text2 }}><Brain size={16} />{w.extended}</span>
         <span style={{ marginLeft: "auto", display: "flex" }}><Mic size={18} color={C.text3} /></span>
         <span style={{ width: 38, height: 38, borderRadius: 11, background: C.accent, opacity: promptShown ? 1 : 0.45, display: "flex", alignItems: "center", justifyContent: "center", transform: `scale(${pressFx(f, B.send).scale})` }}><ArrowUp size={20} color="#fff" strokeWidth={2.6} /></span>
       </div>
@@ -204,18 +221,18 @@ export const ThinkApp: React.FC<{ user: string; project: string; recents: string
   const panelA = outA < 1 && (
     <Blur id="pa" vx={vA} k={0.25} style={{ position: "absolute", left: PANEL.x + outA * 820, top: PANEL.y, width: PANEL.w, height: PANEL.h }}>
       <div style={shell}>
-        <div style={{ height: 60, display: "flex", alignItems: "center", gap: 12, padding: "0 24px", borderBottom: `1px solid ${C.line}` }}><FolderOpen size={20} color={C.accent} /><span style={{ fontSize: 18, fontWeight: 800 }}>{project}</span><span style={{ fontSize: 15, color: C.text3 }}>Project</span></div>
+        <div style={{ height: 60, display: "flex", alignItems: "center", gap: 12, padding: "0 24px", borderBottom: `1px solid ${C.line}` }}><FolderOpen size={20} color={C.accent} /><span style={{ fontSize: 18, fontWeight: 800 }}>{project}</span><span style={{ fontSize: 15, color: C.text3 }}>{w.projectWord}</span></div>
         <div style={{ padding: "24px 32px" }}>
-          <div style={{ fontSize: 14, fontWeight: 700, letterSpacing: 0.8, color: C.text3, textTransform: "uppercase" }}>Instructions</div>
-          <div style={{ marginTop: 10, background: C.tint, borderRadius: 14, padding: "14px 18px", fontSize: 19, lineHeight: 1.45 }}>Be blunt. Challenge my assumptions. We're a team of 4 with 14 months of runway.</div>
-          <div style={{ display: "flex", marginTop: 30, fontSize: 14, fontWeight: 700, letterSpacing: 0.8, color: C.text3, textTransform: "uppercase" }}>Knowledge<span style={{ marginLeft: "auto" }}>4 files</span></div>
+          <div style={{ fontSize: 14, fontWeight: 700, letterSpacing: 0.8, color: C.text3, textTransform: "uppercase" }}>{w.instructionsLabel}</div>
+          <div style={{ marginTop: 10, background: C.tint, borderRadius: 14, padding: "14px 18px", fontSize: 19, lineHeight: 1.45 }}>{w.instructions}</div>
+          <div style={{ display: "flex", marginTop: 30, fontSize: 14, fontWeight: 700, letterSpacing: 0.8, color: C.text3, textTransform: "uppercase" }}>{w.knowledgeLabel}<span style={{ marginLeft: "auto" }}>{w.fileCount}</span></div>
           {FILES.map(([I, name, meta], i) => {
             const r = i < 3 ? reading(i) : 0;
             return (
-              <div key={name} style={{ marginTop: 12, height: 70, borderRadius: 14, border: `1.5px solid ${r ? C.accent : C.line}`, background: r ? "#FBEFE9" : "#fff", display: "flex", alignItems: "center", gap: 14, padding: "0 16px" }}>
+              <div key={i} style={{ marginTop: 12, height: 70, borderRadius: 14, border: `1.5px solid ${r ? C.accent : C.line}`, background: r ? "#FBEFE9" : "#fff", display: "flex", alignItems: "center", gap: 14, padding: "0 16px" }}>
                 <Tile Icon={I} size={42} tone={C.text} />
                 <div style={{ flex: 1 }}><div style={{ fontSize: 19, fontWeight: 700 }}>{name}</div><div style={{ fontSize: 15, color: C.text2 }}>{meta}</div></div>
-                {r > 0 && <span style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 15, fontWeight: 700, color: C.accent }}><Spinner frame={f} color={C.accent} size={16} />Reading</span>}
+                {r > 0 && <span style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 15, fontWeight: 700, color: C.accent }}><Spinner frame={f} color={C.accent} size={16} />{w.reading}</span>}
                 {f >= B.thought && i < 3 && <CircleCheck size={20} color={C.green} />}
               </div>
             );
@@ -225,38 +242,38 @@ export const ThinkApp: React.FC<{ user: string; project: string; recents: string
     </Blur>
   );
   const kq = (at: number) => ease(f, at, at + 10, 0, 1);
-  const bars: [string, number][] = [["UK first", ukMo], ["France first", frMo], ["Both at once", bothMo]];
+  const bars: [string, number][] = [ukMo, frMo, bothMo].map((m, i) => [w.paths?.[i] ?? "", m]);
   const k = knob(churn);
   const panelB = inB > 0 && (
     <Blur id="pb" vx={vB} k={0.25} style={{ position: "absolute", left: PANEL.x + (1 - inB) * 820, top: PANEL.y, width: PANEL.w, height: PANEL.h }}>
       <div style={shell}>
-        <div style={{ height: 60, display: "flex", alignItems: "center", gap: 12, padding: "0 24px", borderBottom: `1px solid ${C.line}` }}><Shapes size={20} color={C.accent} /><span style={{ fontSize: 18, fontWeight: 800 }}>Decision model</span><span style={{ fontSize: 15, color: C.text3 }}>Interactive</span>
-          <span style={{ marginLeft: "auto", height: 36, display: "inline-flex", alignItems: "center", padding: "0 14px", borderRadius: 10, border: `1px solid ${C.line}`, fontSize: 15, fontWeight: 600, color: C.text2 }}>Publish</span></div>
+        <div style={{ height: 60, display: "flex", alignItems: "center", gap: 12, padding: "0 24px", borderBottom: `1px solid ${C.line}` }}><Shapes size={20} color={C.accent} /><span style={{ fontSize: 18, fontWeight: 800 }}>{w.card}</span><span style={{ fontSize: 15, color: C.text3 }}>{w.interactive}</span>
+          <span style={{ marginLeft: "auto", height: 36, display: "inline-flex", alignItems: "center", padding: "0 14px", borderRadius: 10, border: `1px solid ${C.line}`, fontSize: 15, fontWeight: 600, color: C.text2 }}>{w.publish}</span></div>
         <div style={{ position: "absolute", left: 36, right: 36, top: 88, opacity: kq(620) }}>
-          <div style={{ fontSize: 30, fontWeight: 800, letterSpacing: -0.9 }}>Europe: what does each path cost?</div>
-          <div style={{ fontSize: 17, color: C.text2, marginTop: 6 }}>From your pilot data · runway today 14 months · team of 4</div>
+          <div style={{ fontSize: 30, fontWeight: 800, letterSpacing: -0.9 }}>{w.modelTitle}</div>
+          <div style={{ fontSize: 17, color: C.text2, marginTop: 6 }}>{w.modelSub}</div>
         </div>
-        <div style={{ position: "absolute", left: 36, right: 36, top: 192, display: "flex", fontSize: 18, fontWeight: 700, opacity: kq(630) }}>Month-2 churn<span style={{ marginLeft: "auto", fontVariantNumeric: "tabular-nums", color: go ? C.green : C.amber }}>{Math.round(churn)}%</span></div>
+        <div style={{ position: "absolute", left: 36, right: 36, top: 192, display: "flex", fontSize: 18, fontWeight: 700, opacity: kq(630) }}>{w.churnLabel}<span style={{ marginLeft: "auto", fontVariantNumeric: "tabular-nums", color: go ? C.green : C.amber }}>{Math.round(churn)}%</span></div>
         <div style={{ position: "absolute", left: 36, width: TRACK.w, top: TRACK.y - PANEL.y, height: 8, borderRadius: 4, background: C.tint, opacity: kq(630) }}>
           <div style={{ width: k.x - TRACK.x, height: 8, borderRadius: 4, background: C.accent }} />
           <div style={{ position: "absolute", left: k.x - TRACK.x - 14, top: -10, width: 28, height: 28, borderRadius: 14, background: "#fff", border: `3px solid ${C.accent}`, boxShadow: "0 4px 10px rgba(0,0,0,0.15)", transform: `scale(${pressFx(f, B.grab).scale * (f >= B.drag[0] && f < B.drag[1] + 4 ? 1.12 : 1)})` }} />
         </div>
-        <div style={{ position: "absolute", left: 36, right: 36, top: 290, fontSize: 14, fontWeight: 700, letterSpacing: 0.8, color: C.text3, textTransform: "uppercase", opacity: kq(640) }}>Runway left after launch</div>
+        <div style={{ position: "absolute", left: 36, right: 36, top: 290, fontSize: 14, fontWeight: 700, letterSpacing: 0.8, color: C.text3, textTransform: "uppercase", opacity: kq(640) }}>{w.runwayLabel}</div>
         {bars.map(([l, m], i) => {
           const q = ease(f, 646 + i * 8, 666 + i * 8, 0, 1), best = i === 0;
           return (
-            <div key={l} style={{ position: "absolute", left: 36, right: 36, top: 324 + i * 62, height: 44, display: "flex", alignItems: "center", gap: 16, opacity: q }}>
+            <div key={i} style={{ position: "absolute", left: 36, right: 36, top: 324 + i * 62, height: 44, display: "flex", alignItems: "center", gap: 16, opacity: q }}>
               <span style={{ width: 150, fontSize: 18, fontWeight: 700 }}>{l}</span>
               <span style={{ flex: 1, height: 26, borderRadius: 8, background: C.tint, overflow: "hidden" }}><span style={{ display: "block", width: `${(m / 14) * 100 * q}%`, height: "100%", borderRadius: 8, background: best ? (go ? C.green : C.accent) : "#CFC9BC" }} /></span>
-              <span style={{ width: 70, textAlign: "right", fontSize: 19, fontWeight: 800, fontVariantNumeric: "tabular-nums" }}>{m} mo</span>
+              <span style={{ width: 70, textAlign: "right", fontSize: 19, fontWeight: 800, fontVariantNumeric: "tabular-nums" }}>{m} {w.months}</span>
             </div>
           );
         })}
         <div style={{ position: "absolute", left: 36, right: 36, top: 540, height: 160, borderRadius: 18, padding: "20px 26px", boxSizing: "border-box", opacity: kq(672),
           background: go ? "#E6F2EC" : "#FBF1E1", border: `2px solid ${go ? C.green : "#E9C27F"}`, transform: `scale(${go ? 1 + 0.04 * (1 - ease(f, 728, 744, 0, 1)) : 1})` }}>
-          <div style={{ fontFamily: brand.mono, fontSize: 14, fontWeight: 700, letterSpacing: 1, color: go ? C.green : C.amber }}>RECOMMENDATION</div>
-          <div style={{ fontSize: 36, fontWeight: 800, letterSpacing: -1, marginTop: 8 }}>{go ? "UK first, Q2." : "Wait a quarter. Fix onboarding."}</div>
-          <div style={{ fontSize: 17, color: C.text2, marginTop: 6 }}>{go ? "France in Q4 if churn stays under 20%." : "A second market doubles the support load at 31% churn."}</div>
+          <div style={{ fontFamily: brand.mono, fontSize: 14, fontWeight: 700, letterSpacing: 1, color: go ? C.green : C.amber }}>{w.recLabel}</div>
+          <div style={{ fontSize: 36, fontWeight: 800, letterSpacing: -1, marginTop: 8 }}>{go ? w.go?.[0] : w.wait?.[0]}</div>
+          <div style={{ fontSize: 17, color: C.text2, marginTop: 6 }}>{go ? w.go?.[1] : w.wait?.[1]}</div>
         </div>
       </div>
     </Blur>

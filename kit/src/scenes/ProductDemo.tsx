@@ -9,6 +9,7 @@ import { arc, count, ease, enter, pressFx, shake } from "../lib/motion";
 import { Cursor, GRAD, Persona, Tour } from "../lib/ui";
 import { Badge, Btn, CTRL, Crumbs, D, Panel, Pressable, S, Sidebar, Tabs, TitleBar, Verdict, navCenterY } from "../lib/product";
 import { LineChart } from "../lib/charts";
+import { H, ROLE, TYPE } from "../lib/house";
 import { Blur, Glow, Wipe } from "../lib/fx";
 import { BrandMark, Build3D, CtaBackdrop, DarkStage, LEAD, MARK, SIDEBAR_LOGO } from "../lib/handoff";
 
@@ -50,6 +51,8 @@ type Props = {
   list: { url: string; crumbs: string[]; title: string; tabs: string[]; nav: string; action: string; listTitle: string; items: [string, string][]; rowsTitle: string; rows: Row[] };
   report: { url: string; crumbs: string[]; title: string; tabs: string[]; nav: string; stats: [string, number, number, string, string][]; chartTitle: string; points: [string, number][]; lo: number; hi: number; grid: number[]; unit: string };
   tours: { eyebrow: string; title: string; body: string; chips?: [string, "pass" | "fail" | "warn" | "accent"][] }[];
+  /** the screens' own words: buttons, badges and states */
+  ui: { share: string; running: string; completed: string; items: string; queued: string; progress: string; done: string; live: string; evaluating: string; improved: string; sideTitle: string; step: string };
 };
 
 export const ProductDemo: React.FC<Props> = (p) => {
@@ -87,35 +90,35 @@ export const ProductDemo: React.FC<Props> = (p) => {
           <TitleBar w={AW} h={CH} url={pg.url} />
         </div>
         <Sidebar x={AX} y={TOP} w={SB} h={AH - CH} brand={p.app.brand} mark={<BrandMark size={SIDEBAR_LOGO.size} />} nav={nav} active={pg.nav} pressed={[p.report.nav, pressFx(frame, T.nav).dark]}
-          user={<><Persona name={p.app.user} size={30} bg="#C7D2FE" /><div><div style={{ fontSize: 14, fontWeight: 600 }}>{p.app.user}</div><div style={{ fontSize: 12, color: D.text3 }}>{p.app.org}</div></div></>} />
+          user={<><Persona name={p.app.user} size={30} bg="#C7D2FE" /><div><div style={{ fontSize: 14, fontWeight: 500 }}>{p.app.user}</div><div style={{ fontSize: 13, color: D.text3 }}>{p.app.org}</div></div></>} />
 
         <Blur id="pageSwap" vx={swapV} k={0.5} style={{ position: "absolute", left: 0, top: 0, width: 1920, height: 1080, transform: `translateX(${swapX(frame)}px)` }}>
         <div style={{ position: "absolute", left: PX, top: PY, width: PW, height: HDR, display: "flex", alignItems: "center", opacity: pin }}>
-          <div><Crumbs items={pg.crumbs} /><div style={{ fontSize: 34, fontWeight: 600, letterSpacing: -0.9, lineHeight: "40px", marginTop: 6 }}>{pg.title}</div></div>
+          <div><Crumbs items={pg.crumbs} /><div style={{ ...TYPE.pageTitle, fontFamily: H.head, lineHeight: "40px", marginTop: 6 }}>{pg.title}</div></div>
           <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: S.sm }}>
-            <Btn Icon={Share2}>Share</Btn>
-            {!report && <Pressable frame={frame} at={T.press}>{state === "idle" ? <Btn kind="primary" Icon={Play}>{p.list.action}</Btn> : state === "running" ? <Btn kind="running" spin={frame}>Running…</Btn> : <Btn kind="success" Icon={CircleCheck}>Completed</Btn>}</Pressable>}
+            <Btn Icon={Share2}>{p.ui.share}</Btn>
+            {!report && <Pressable frame={frame} at={T.press}>{state === "idle" ? <Btn kind="primary" Icon={Play}>{p.list.action}</Btn> : state === "running" ? <Btn kind="running" spin={frame}>{p.ui.running}</Btn> : <Btn kind="success" Icon={CircleCheck}>{p.ui.completed}</Btn>}</Pressable>}
           </div>
         </div>
         <div style={{ position: "absolute", left: PX, top: TY, opacity: pin }}><Tabs items={pg.tabs} active={0} /></div>
 
         {!report && (
           <>
-            <Panel x={PX} y={CY} w={LIST_W} h={CB - CY} title={p.list.listTitle} right={<Badge>{p.list.items.length} items</Badge>}>
+            <Panel x={PX} y={CY} w={LIST_W} h={CB - CY} title={p.list.listTitle} right={<Badge>{p.list.items.length} {p.ui.items}</Badge>}>
               <div style={{ padding: "12px 12px", display: "flex", flexDirection: "column", gap: 4 }}>
                 {p.list.items.map(([name, meta], i) => {
-                  const st = frame < ITEM_RUN(i) ? "Queued" : frame < ITEM_DONE(i) ? "Running" : "Done";
+                  const st = frame < ITEM_RUN(i) ? "queued" : frame < ITEM_DONE(i) ? "progress" : "done";
                   return (
-                    <div key={name} style={{ height: 56, display: "flex", alignItems: "center", gap: 12, padding: "0 12px", borderRadius: 10, background: st === "Running" ? "rgba(139,147,255,0.07)" : "transparent" }}>
+                    <div key={name} style={{ height: 56, display: "flex", alignItems: "center", gap: 12, padding: "0 12px", borderRadius: 10, background: st === "progress" ? "rgba(139,147,255,0.07)" : "transparent" }}>
                       <Persona name={name} size={32} bg={PASTEL[i % PASTEL.length]} />
-                      <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 15, fontWeight: 600 }}>{name}</div><div style={{ fontSize: 13, color: D.text3 }}>{meta}</div></div>
-                      <Badge tone={st === "Done" ? "pass" : st === "Running" ? "accent" : "neutral"}>{st}</Badge>
+                      <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 15, fontWeight: 500 }}>{name}</div><div style={{ fontSize: 13, color: D.text3 }}>{meta}</div></div>
+                      <Badge tone={st === "done" ? "pass" : st === "progress" ? "accent" : "neutral"}>{p.ui[st]}</Badge>
                     </div>
                   );
                 })}
               </div>
             </Panel>
-            <Panel x={ROWS_X} y={CY} w={ROWS_W} h={CB - CY} title={p.list.rowsTitle} right={<Badge tone="accent" Icon={Zap}>Live</Badge>}>
+            <Panel x={ROWS_X} y={CY} w={ROWS_W} h={CB - CY} title={p.list.rowsTitle} right={<Badge tone="accent" Icon={Zap}>{p.ui.live}</Badge>}>
               {p.list.rows.map(([name, val, score, v], i) => {
                 const r0 = ROW(i), q = enter(frame, fps, r0 - 8), done = frame >= r0 + 22, vv = enter(frame, fps, r0 + 22), fill = ease(frame, r0, r0 + 20, 0, score);
                 const c = v === "pass" ? D.green : v === "fail" ? D.red : D.amber;
@@ -124,7 +127,7 @@ export const ProductDemo: React.FC<Props> = (p) => {
                     transform: `${v === "fail" ? shake(frame, r0 + 22, 5, 0.3) : ""} translateX(${(1 - q) * -20}px)` }}>
                     <div style={{ display: "flex", alignItems: "center", gap: S.sm, height: 30 }}>
                       <span style={{ fontSize: 19, fontWeight: 500 }}>{name}</span>
-                      {!done && frame >= r0 && <span style={{ fontFamily: D.mono, fontSize: 13, color: D.text3 }}>evaluating…</span>}
+                      {!done && frame >= r0 && <span style={{ fontFamily: D.mono, fontSize: 13, color: D.text3 }}>{p.ui.evaluating}</span>}
                       <span style={{ marginLeft: "auto", fontSize: 17, color: D.text2, opacity: done ? 1 : 0 }}>{val}</span>
                       {done ? <Verdict v={v} p={vv} /> : <span style={{ width: 66 }} />}
                     </div>
@@ -145,20 +148,20 @@ export const ProductDemo: React.FC<Props> = (p) => {
               {p.report.stats.map(([label, from, to, suffix, delta], i) => (
                 <Panel key={label} x={PX + i * (w + 20)} y={CY} w={w} h={132}>
                   <div style={{ padding: "0 22px", height: "100%", display: "flex", flexDirection: "column", justifyContent: "center" }}>
-                    <div style={{ fontSize: 12, fontWeight: 600, color: D.text3, letterSpacing: 0.6, textTransform: "uppercase" }}>{label}</div>
-                    <div style={{ fontSize: 34, fontWeight: 600, letterSpacing: -1, fontVariantNumeric: "tabular-nums", marginTop: 4 }}>{(from + (to - from) * k).toFixed(Number.isInteger(to) && Number.isInteger(from) ? 0 : 1)}{suffix}</div>
-                    <div style={{ fontSize: 13, color: D.greenText, fontWeight: 600, marginTop: 2 }}>{delta}</div>
+                    <div style={{ ...TYPE.label, color: D.text3 }}>{label}</div>
+                    <div style={{ ...ROLE.stat, fontSize: 34, fontVariantNumeric: "tabular-nums", marginTop: 4 }}>{(from + (to - from) * k).toFixed(Number.isInteger(to) && Number.isInteger(from) ? 0 : 1)}{suffix}</div>
+                    <div style={{ fontSize: 13, color: D.greenText, fontWeight: 500, marginTop: 2 }}>{delta}</div>
                   </div>
                 </Panel>
               ))}
-              <Panel x={PX} y={Y2} w={CHART_W} h={CB - Y2} title={p.report.chartTitle} right={<Badge tone="pass" Icon={CircleCheck}>Improved</Badge>}>
+              <Panel x={PX} y={Y2} w={CHART_W} h={CB - Y2} title={p.report.chartTitle} right={<Badge tone="pass" Icon={CircleCheck}>{p.ui.improved}</Badge>}>
                 <LineChart frame={frame} start={T.chart} w={CHART_W} h={CB - Y2 - 52} points={p.report.points} lo={p.report.lo} hi={p.report.hi} grid={p.report.grid} fmt={(v) => `${v}${p.report.unit}`} />
               </Panel>
-              <Panel x={PX + CHART_W + 20} y={Y2} w={PW - CHART_W - 20} h={CB - Y2} title="Highlights">
+              <Panel x={PX + CHART_W + 20} y={Y2} w={PW - CHART_W - 20} h={CB - Y2} title={p.ui.sideTitle}>
                 <div style={{ padding: "18px 20px", display: "flex", flexDirection: "column", gap: 12 }}>
                   {p.report.stats.map(([label, , , , delta], i) => (
                     <div key={label} style={{ display: "flex", alignItems: "center", gap: 12, height: 48, padding: "0 14px", borderRadius: 10, background: D.raised, boxShadow: `inset 0 0 0 1px ${D.line}`, opacity: enter(frame, fps, T.chart + 20 + i * 8) }}>
-                      <CircleCheck size={18} color={D.green} /><span style={{ fontSize: 15, fontWeight: 600, flex: 1 }}>{label}</span><span style={{ fontSize: 14, color: D.greenText, fontWeight: 600 }}>{delta}</span>
+                      <CircleCheck size={18} color={D.green} /><span style={{ fontSize: 15, fontWeight: 500, flex: 1 }}>{label}</span><span style={{ fontSize: 14, color: D.greenText, fontWeight: 500 }}>{delta}</span>
                     </div>
                   ))}
                 </div>
@@ -171,9 +174,9 @@ export const ProductDemo: React.FC<Props> = (p) => {
         {/* glow behind what failed */}
         {!report && failRow >= 0 && frame >= ROW(failRow) + 22 && <Glow x={ROWS_X + ROWS_W * 0.72} y={ROW_Y(failRow) + 28} r={280} color="rgba(248,113,113,0.16)" frame={frame} p={ease(frame, ROW(failRow) + 22, ROW(failRow) + 40, 0, 1)} />}
         {p.tours[0] && <Tour n={1} p={tourOff(172, 226)} rect={{ x: ROWS_X + 12, y: ROW_Y(1) - 14, w: ROWS_W - 24, h: 84 }} card={{ x: PX + 24, y: CY + 300, w: LIST_W - 48 + 40, h: 170 }}
-          Icon={Sparkles} eyebrow={p.tours[0].eyebrow} title={p.tours[0].title} body={p.tours[0].body} chips={p.tours[0].chips} dimColor="rgba(2,4,8,0.62)" />}
+          Icon={Sparkles} eyebrow={p.tours[0].eyebrow} title={p.tours[0].title} body={p.tours[0].body} chips={p.tours[0].chips} step={p.ui.step} dimColor="rgba(2,4,8,0.62)" />}
         {p.tours[1] && <Tour n={2} p={tourOff(400, 462)} rect={{ x: PX, y: CY + 152, w: CHART_W, h: CB - CY - 152 }} card={{ x: PX + CHART_W + 40, y: CY + 260, w: 480, h: 170 }}
-          Icon={ChartColumn} eyebrow={p.tours[1].eyebrow} title={p.tours[1].title} body={p.tours[1].body} chips={p.tours[1].chips} dimColor="rgba(2,4,8,0.62)" />}
+          Icon={ChartColumn} eyebrow={p.tours[1].eyebrow} title={p.tours[1].title} body={p.tours[1].body} chips={p.tours[1].chips} step={p.ui.step} dimColor="rgba(2,4,8,0.62)" />}
 
         </Build3D>
         {raw >= LEAD && <Cursor x={cur.x} y={cur.y} light scale={(1 / Math.max(1, z * 0.85)) * Math.min(...presses.map((f) => pressFx(frame, f).squish))} />}

@@ -8,6 +8,8 @@ import { brand } from "./spec";
 import { D } from "./product";
 import { Blur, Glow, Wipe } from "./fx";
 import { DarkStage, MARK, BrandMark } from "./handoff";
+import { ROLE, TYPE, problemAt } from "./house";
+import { keyStyle } from "./look";
 
 const SCATTER = [{ x: -180, y: -140, r: -50 }, { x: 200, y: -170, r: 60 }, { x: -220, y: 170, r: 40 }, { x: 190, y: 200, r: -70 }];
 
@@ -76,13 +78,13 @@ export const FailurePile: React.FC<{ frame: number; fps: number; items: Failure[
         <Blur key={name} id={`fall${i}`} vx={x - px} vy={y - py} k={0.3} style={{ position: "absolute", left: x - CARD_W / 2, top: y - CARD_H / 2 + bump, width: CARD_W, zIndex: 10 + i,
           transform: `rotate(${SLOT[i][2] * k + (1 - k) * (i % 2 ? 14 : -14)}deg) scale(${0.45 + 0.55 * Math.min(1, pop)})` }}>
           <div style={{ transform: shake(frame, L, 7, 0), height: CARD_H, boxSizing: "border-box", background: "#fff", borderRadius: 22, border: "2px solid #FCA5A5",
-            boxShadow: "0 24px 50px -20px rgba(220,38,38,0.38), 0 2px 0 rgba(17,24,39,0.04)", padding: "0 22px", display: "flex", gap: 18, alignItems: "center", fontFamily: brand.font, color: brand.fg }}>
+            boxShadow: "0 24px 50px -20px rgba(220,38,38,0.38), 0 2px 0 rgba(17,24,39,0.04)", padding: "0 22px", display: "flex", gap: 18, alignItems: "center", ...ROLE.ui, color: brand.fg }}>
             <IconTile Icon={FAIL_ICONS[icon]} color={brand.danger} tint={brand.dangerTint} size={60} />
             <div style={{ minWidth: 0, flex: 1 }}>
-              <div style={{ fontSize: 30, fontWeight: 800, letterSpacing: -0.8, whiteSpace: "nowrap" }}>{name}</div>
-              <div style={{ fontFamily: brand.mono, fontSize: 18, color: brand.danger, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{sample}</div>
+              <div style={{ ...ROLE.uiStrong, fontSize: 28, whiteSpace: "nowrap" }}>{name}</div>
+              <div style={{ ...ROLE.mono, fontSize: 18, color: brand.danger, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{sample}</div>
             </div>
-            <div style={{ flexShrink: 0, background: brand.dangerTint, color: brand.danger, borderRadius: 999, padding: "8px 16px", fontSize: 19, fontWeight: 700, whiteSpace: "nowrap" }}>{cost}</div>
+            <div style={{ flexShrink: 0, background: brand.dangerTint, color: brand.danger, borderRadius: 999, padding: "8px 16px", ...ROLE.uiStrong, fontSize: 19, whiteSpace: "nowrap" }}>{cost}</div>
           </div>
         </Blur>
       );
@@ -90,26 +92,27 @@ export const FailurePile: React.FC<{ frame: number; fps: number; items: Failure[
   </>
 );
 
-/** The bill, counting up as failures land: "This week · 63 bad calls · $18,400 refunded · 2 compliance incidents". */
-export const CostTicker: React.FC<{ frame: number; fps: number; land: number[]; calls: number; refunds: number; incidents: number; label?: string }> = ({ frame, fps, land, calls, refunds, incidents, label = "This week" }) => {
+/** The bill, counting up as failures land: `label` · 63 `words[0]` · $18,400 `words[1]` · 2 `words[2]`, all from props
+ *  (e.g. "This week", ["bad calls", "refunded", "compliance incidents"]). */
+export const CostTicker: React.FC<{ frame: number; fps: number; land: number[]; calls: number; refunds: number; incidents: number; label: string; words: [string, string, string] }> = ({ frame, fps, land, calls, refunds, incidents, label, words }) => {
   if (frame < land[0] - 14) return null;
   const q = enter(frame, fps, land[0] - 14);
   const nCalls = frame < land[0] ? 0 : Math.round(12 + (calls - 12) * ease(frame, land[0], land[land.length - 1], 0, 1));
   const nRef = Math.round(refunds * ease(frame, land[0], land[0] + 30, 0, 1));
   const nInc = frame >= land[land.length - 1] ? incidents : 0;
   const seg = (v: string, txt: string, at: number) => (
-    <span style={{ display: "inline-flex", alignItems: "baseline", gap: 8, transform: shake(frame, at, 4, 0) }}><b style={{ color: brand.danger, fontVariantNumeric: "tabular-nums" }}>{v}</b><span style={{ color: brand.muted, fontWeight: 600 }}>{txt}</span></span>
+    <span style={{ display: "inline-flex", alignItems: "baseline", gap: 8, transform: shake(frame, at, 4, 0) }}><b style={{ color: brand.danger, fontVariantNumeric: "tabular-nums" }}>{v}</b><span style={{ color: brand.muted, fontWeight: 500 }}>{txt}</span></span>
   );
   return (
     <div style={{ position: "absolute", left: 0, right: 0, top: 96, display: "flex", justifyContent: "center", opacity: Math.min(1, q * 1.4), transform: `translateY(${(1 - q) * -24}px)`, zIndex: 30 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 26, background: "#fff", borderRadius: 999, padding: "16px 30px", boxShadow: "0 18px 40px -20px rgba(17,24,39,0.35), 0 0 0 1px rgba(17,24,39,0.05)",
-        fontFamily: brand.font, fontSize: 26, fontWeight: 800, color: brand.fg }}>
-        <span style={{ fontFamily: brand.mono, fontSize: 18, fontWeight: 500, color: brand.muted, textTransform: "uppercase", letterSpacing: 1 }}>{label}</span>
-        {seg(String(nCalls), "bad calls", land[land.length - 1])}
+        ...ROLE.uiStrong, fontSize: 26, color: brand.fg }}>
+        <span style={{ ...ROLE.label, fontSize: 16, color: brand.muted }}>{label}</span>
+        {seg(String(nCalls), words[0], land[land.length - 1])}
         <span style={{ width: 1, height: 26, background: brand.line }} />
-        {seg(`$${nRef.toLocaleString("en-US")}`, "refunded", land[0])}
+        {seg(`$${nRef.toLocaleString("en-US")}`, words[1], land[0])}
         <span style={{ width: 1, height: 26, background: brand.line }} />
-        {seg(String(nInc), "compliance incidents", land[land.length - 1])}
+        {seg(String(nInc), words[2], land[land.length - 1])}
       </div>
     </div>
   );
@@ -120,9 +123,9 @@ export const Punch: React.FC<{ frame: number; fps: number; at: number; out?: num
   if (frame < at) return null;
   const q = enter(frame, fps, at), o = ease(frame, out, out + 10, 0, 1);
   return (
-    <div style={{ position: "absolute", left: 0, right: 0, top: y, textAlign: "center", fontFamily: brand.font, fontSize: 66, fontWeight: 800, letterSpacing: -2.4, color: brand.fg, zIndex: 31,
+    <div style={{ position: "absolute", left: 0, right: 0, top: y, textAlign: "center", ...problemAt(TYPE.headline.fontSize), color: brand.fg, zIndex: 31,
       opacity: Math.min(1, q * 1.5) * (1 - o), transform: `translateY(${(1 - q) * 30 - o * 20}px)` }}>
-      {pre} <span style={{ display: "inline-block", color: brand.danger, transform: shake(frame, at + 10, 6) }}>{em}</span>
+      {pre} <span style={{ ...keyStyle("problem"), transform: shake(frame, at + 10, 6) }}>{em}</span>
     </div>
   );
 };

@@ -3,10 +3,11 @@
 import React from "react";
 import type { LucideIcon } from "lucide-react";
 import { pressFx } from "./motion";
+import { H } from "./house";
 
 export const D = {
-  font: "Inter",
-  mono: "JetBrains Mono",
+  font: H.ui,             // product UI type: the site's (brand.ui) or the house Inter
+  mono: H.mono,
   stage: "#090C12",        // canvas behind the window
   window: "#0E121A",       // app window / main area
   sidebar: "#0B0F16",
@@ -53,8 +54,8 @@ export const Btn: React.FC<{ children: React.ReactNode; Icon?: LucideIcon; kind?
     success: { background: D.greenBg, color: D.greenText, border: `1.5px solid ${D.greenLine}` },
   }[kind];
   return (
-    <div style={{ height: CTRL, padding: `0 ${S.md}px`, borderRadius: R, display: "inline-flex", alignItems: "center", gap: S.xs, fontFamily: D.font, fontSize: 15, fontWeight: 600,
-      letterSpacing: -0.1, whiteSpace: "nowrap", boxSizing: "border-box", ...k, ...style }}>
+    <div style={{ height: CTRL, padding: `0 ${S.md}px`, borderRadius: R, display: "inline-flex", alignItems: "center", gap: S.xs, fontFamily: D.font, fontSize: 15, fontWeight: 500,
+      letterSpacing: "0em", whiteSpace: "nowrap", boxSizing: "border-box", ...k, ...style }}>
       {spin !== undefined ? <Spinner frame={spin} color={k.color} /> : Icon && <Icon size={16} strokeWidth={2.2} />}{children}
     </div>
   );
@@ -69,7 +70,7 @@ export const Spinner: React.FC<{ frame: number; color: string; size?: number }> 
 
 /** "Section / Page" breadcrumb, quiet, like the reference. */
 export const Crumbs: React.FC<{ items: string[] }> = ({ items }) => (
-  <div style={{ fontFamily: D.font, fontSize: 15, color: D.text3, letterSpacing: -0.1, display: "flex", gap: 6 }}>
+  <div style={{ fontFamily: D.font, fontSize: 15, color: D.text3, letterSpacing: "0em", display: "flex", gap: 6 }}>
     {items.map((c, i) => (
       <React.Fragment key={c}>{i > 0 && <span>/</span>}<span style={{ color: i === items.length - 1 ? D.text2 : D.text3 }}>{c}</span></React.Fragment>
     ))}
@@ -80,7 +81,7 @@ export const Crumbs: React.FC<{ items: string[] }> = ({ items }) => (
 export const Tabs: React.FC<{ items: string[]; active: number }> = ({ items, active }) => (
   <div style={{ display: "inline-flex", gap: 2, padding: 3, borderRadius: 11, background: "rgba(255,255,255,0.03)", border: `1px solid ${D.line}`, height: CTRL, boxSizing: "border-box" }}>
     {items.map((t, i) => (
-      <div key={t} style={{ padding: "0 14px", display: "flex", alignItems: "center", borderRadius: 8, fontFamily: D.font, fontSize: 14, fontWeight: 500, letterSpacing: -0.1,
+      <div key={t} style={{ padding: "0 14px", display: "flex", alignItems: "center", borderRadius: 8, fontFamily: D.font, fontSize: 14, fontWeight: 500, letterSpacing: "0em",
         color: i === active ? D.text : D.text3, background: i === active ? D.raised : "transparent", boxShadow: i === active ? `inset 0 0 0 1px ${D.lineStrong}` : "none" }}>{t}</div>
     ))}
   </div>
@@ -90,7 +91,7 @@ export const Panel: React.FC<{ x: number; y: number; w: number; h: number; title
   <div style={{ position: "absolute", left: x, top: y, width: w, height: h, background: D.panel, border: `1px solid ${D.line}`, borderRadius: 14,
     boxShadow: "inset 0 1px 0 rgba(255,255,255,0.03), 0 20px 40px -24px rgba(0,0,0,0.6)", display: "flex", flexDirection: "column", overflow: "hidden", boxSizing: "border-box", fontFamily: D.font, color: D.text, ...style }}>
     {title !== undefined && (
-      <div style={{ height: 52, flexShrink: 0, display: "flex", alignItems: "center", gap: S.sm, padding: `0 ${S.lg - 4}px`, borderBottom: `1px solid ${D.line}`, fontSize: 15, fontWeight: 600, letterSpacing: -0.1 }}>
+      <div style={{ height: 52, flexShrink: 0, display: "flex", alignItems: "center", gap: S.sm, padding: `0 ${S.lg - 4}px`, borderBottom: `1px solid ${D.line}`, fontSize: 15, fontWeight: 500, letterSpacing: "0em" }}>
         {title}<div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: S.xs }}>{right}</div>
       </div>
     )}
@@ -101,14 +102,14 @@ export const Panel: React.FC<{ x: number; y: number; w: number; h: number; title
 
 export const Badge: React.FC<{ children: React.ReactNode; tone?: Tone; Icon?: LucideIcon }> = ({ children, tone = "neutral", Icon }) => {
   const [c, bg, ln] = TONES[tone];
-  return <span style={{ display: "inline-flex", alignItems: "center", gap: 6, height: 26, padding: "0 10px", borderRadius: 7, fontFamily: D.font, fontSize: 13, fontWeight: 600,
+  return <span style={{ display: "inline-flex", alignItems: "center", gap: 6, height: 26, padding: "0 10px", borderRadius: 7, fontFamily: D.font, fontSize: 13, fontWeight: 500,
     color: c, background: bg, boxShadow: `inset 0 0 0 1px ${ln}`, whiteSpace: "nowrap", boxSizing: "border-box" }}>{Icon && <Icon size={13} strokeWidth={2.5} />}{children}</span>;
 };
 
 /** Pass / Fail / Warn pill from the client's real UI. */
 export const Verdict: React.FC<{ v: "pass" | "fail" | "warn"; p?: number }> = ({ v, p = 1 }) => {
   const [c, bg] = { pass: [D.green, "rgba(74,222,128,0.12)"], fail: [D.red, "rgba(248,113,113,0.14)"], warn: [D.amber, "rgba(251,191,36,0.14)"] }[v];
-  return <span style={{ width: 66, height: 30, borderRadius: 999, display: "inline-flex", alignItems: "center", justifyContent: "center", fontFamily: D.font, fontSize: 14, fontWeight: 600,
+  return <span style={{ width: 66, height: 30, borderRadius: 999, display: "inline-flex", alignItems: "center", justifyContent: "center", fontFamily: D.font, fontSize: 14, fontWeight: 500,
     color: c, background: bg, transform: `scale(${1.35 - 0.35 * p})`, opacity: Math.min(1, p * 2) }}>{v[0].toUpperCase() + v.slice(1)}</span>;
 };
 
@@ -124,7 +125,7 @@ export const TitleBar: React.FC<{ w: number; h: number; url: string }> = ({ w, h
   <div style={{ position: "relative", width: w, height: h, display: "flex", alignItems: "center", borderBottom: `1px solid ${D.line}`, background: "rgba(255,255,255,0.015)" }}>
     <div style={{ position: "absolute", left: 22, display: "flex", gap: 9 }}>{[0, 1, 2].map((i) => <span key={i} style={{ width: 12, height: 12, borderRadius: 6, background: "#2E3442" }} />)}</div>
     <div style={{ margin: "0 auto", height: 30, minWidth: 300, padding: "0 18px", borderRadius: 8, background: "rgba(255,255,255,0.045)", display: "flex", alignItems: "center", justifyContent: "center",
-      fontFamily: D.font, fontSize: 14, color: D.text2, letterSpacing: -0.1 }}>{url}</div>
+      fontFamily: D.font, fontSize: 14, color: D.text2, letterSpacing: "0em" }}>{url}</div>
   </div>
 );
 
@@ -142,15 +143,15 @@ export const navCenterY = (nav: [string, [string, LucideIcon][]][], top: number,
 export const Sidebar: React.FC<{ x: number; y: number; w: number; h: number; brand: string; mark?: React.ReactNode; nav: [string, [string, LucideIcon][]][]; active: string; pressed?: [string, number]; user: React.ReactNode }> = ({ x, y, w, h, brand, mark, nav, active, pressed, user }) => (
   <div style={{ position: "absolute", left: x, top: y, width: w, height: h, background: D.sidebar, borderRight: `1px solid ${D.line}`, boxSizing: "border-box", padding: "0 14px", fontFamily: D.font }}>
     <div style={{ height: NAV_LOGO, display: "flex", alignItems: "center", gap: 12, padding: "0 8px" }}>
-      <Logo name={brand} size={26}>{mark}</Logo><span style={{ fontSize: 19, fontWeight: 600, letterSpacing: -0.3, color: D.text }}>{brand}</span>
+      <Logo name={brand} size={26}>{mark}</Logo><span style={{ fontSize: 19, fontWeight: 500, letterSpacing: "0em", color: D.text }}>{brand}</span>
     </div>
     {nav.map(([section, items], si) => (
       <div key={section} style={{ marginTop: si ? NAV_SECTION_GAP : 4 }}>
-        <div style={{ height: NAV_LABEL, display: "flex", alignItems: "center", padding: "0 10px", fontSize: 12, fontWeight: 600, color: D.text3, letterSpacing: 0.6, textTransform: "uppercase" }}>{section}</div>
+        <div style={{ height: NAV_LABEL, display: "flex", alignItems: "center", padding: "0 10px", fontSize: 12, fontWeight: 500, color: D.text3, letterSpacing: 0.6, textTransform: "uppercase" }}>{section}</div>
         {items.map(([n, Icon]) => {
           const on = n === active, pr = pressed && pressed[0] === n ? pressed[1] : 0;
           return (
-            <div key={n} style={{ height: NAV_ROW, marginBottom: NAV_GAP, display: "flex", alignItems: "center", gap: 11, padding: "0 10px", borderRadius: 9, fontSize: 15, fontWeight: on ? 600 : 500, letterSpacing: -0.1,
+            <div key={n} style={{ height: NAV_ROW, marginBottom: NAV_GAP, display: "flex", alignItems: "center", gap: 11, padding: "0 10px", borderRadius: 9, fontSize: 15, fontWeight: on ? 600 : 500, letterSpacing: "0em",
               color: on || pr ? D.text : D.text2, background: pr ? `rgba(74,222,128,${0.10 + 0.12 * pr})` : on ? "rgba(74,222,128,0.10)" : "transparent",
               boxShadow: on || pr ? `inset 0 0 0 1px rgba(74,222,128,${0.18 + 0.2 * pr})` : "none", transform: `scale(${1 - 0.035 * pr})` }}>
               <Icon size={17} strokeWidth={2} color={on || pr ? D.green : D.text3} />{n}

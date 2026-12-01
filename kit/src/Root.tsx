@@ -4,6 +4,7 @@ import React from "react";
 import { Composition, Series } from "remotion";
 import { registry } from "./scenes";
 import { spec, total } from "./lib/spec";
+import { audited } from "./lib/audit";
 
 const { fps, width, height } = spec.meta;
 
@@ -27,7 +28,7 @@ export const Root: React.FC = () => (
       <Composition
         key={s.id}
         id={s.id}
-        component={registry[s.component]}
+        component={audited(registry[s.component])}
         defaultProps={s.props}
         durationInFrames={s.frames}
         fps={fps}

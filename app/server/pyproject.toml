@@ -3,7 +3,7 @@
 # then this package, into oss/app/server/.venv.
 [project]
 name = "clapper-local"
-version = "0.1.0"
+version = "0.2.0"
 description = "Clapper Open Source: the local server that makes launch videos on your own computer with your own Claude key."
 license = "AGPL-3.0-only"
 requires-python = ">=3.13"

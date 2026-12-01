@@ -5,6 +5,7 @@ import { BrainCircuit, Bug, CircleDollarSign, Clock, FileWarning, Mail, MicOff, 
 import type { LucideIcon } from "lucide-react";
 import { brand } from "./spec";
 import { IconTile } from "./ui";
+import { ROLE } from "./house";
 
 // icon keys usable from video.json
 export const ICONS: Record<string, LucideIcon> = { brain: BrainCircuit, mic: MicOff, timer: Timer, phone: PhoneOff, shield: ShieldAlert, bug: Bug, money: CircleDollarSign,
@@ -15,11 +16,11 @@ export const REST: [number, number, number][] = [[-10, 0, -3], [46, -92, 5], [-3
 /** One problem card (inner box). Also drawn by Hook at the end of its morph, so the cut is invisible. */
 export const ProblemCard: React.FC<{ name: string; icon: string; sample: string; style?: React.CSSProperties }> = ({ name, icon, sample, style }) => (
   <div style={{ background: brand.surface, borderRadius: 22, border: "2px solid #FCA5A5", boxShadow: "0 24px 50px -20px rgba(220,38,38,0.35), 0 2px 0 rgba(17,24,39,0.04)",
-    padding: "18px 22px", display: "flex", gap: 18, alignItems: "center", fontFamily: brand.font, color: brand.fg, ...style }}>
+    padding: "18px 22px", display: "flex", gap: 18, alignItems: "center", ...ROLE.ui, color: brand.fg, ...style }}>
     <IconTile Icon={ICONS[icon]} color={brand.danger} tint={brand.dangerTint} size={64} />
     <div style={{ minWidth: 0 }}>
-      <div style={{ fontSize: 32, fontWeight: 800, letterSpacing: -0.8 }}>{name}</div>
-      <div style={{ fontFamily: brand.mono, fontSize: 19, color: brand.danger, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{sample}</div>
+      <div style={{ ...ROLE.uiStrong, fontSize: 30 }}>{name}</div>
+      <div style={{ ...ROLE.mono, fontSize: 19, color: brand.danger, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{sample}</div>
     </div>
   </div>
 );

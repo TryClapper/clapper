@@ -49,7 +49,7 @@ _RULES: Final[list[tuple[str, re.Pattern[str]]]] = [
     # only actions count (writing a file, running a step, opening the capture), not reading kit files
     ("final", re.compile(r"^\[mcp__launchframe__kit\] build")),
     ("sound", re.compile(r"^\[Bash\] .*python3?[\d.]*\s+scripts/audio\.py|^\[(Write|Edit)\] .*timing\.json")),
-    ("check", re.compile(r"^\[mcp__launchframe__kit\] still")),
+    ("check", re.compile(r"^\[mcp__launchframe__kit\] (still|check)")),
     ("render", re.compile(r"^\[mcp__launchframe__kit\] scene")),
     ("build", re.compile(r"^\[(Write|Edit)\] .*src/(scenes|lib)/")),
     ("plan", re.compile(r"^\[(Write|Edit)\] .*video\.json")),

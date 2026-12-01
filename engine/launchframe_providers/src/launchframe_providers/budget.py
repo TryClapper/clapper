@@ -11,8 +11,9 @@ from __future__ import annotations
 
 import math
 from datetime import UTC, datetime
+from typing import Any
 
-from launchframe_providers.cost import FALLBACK_MODEL, CostEntry, CostSink, dearest
+from launchframe_providers.cost import FALLBACK_MODEL, CostEntry, CostSink, dearest, price_of
 from launchframe_providers.hashing import stable_stringify
 from launchframe_providers.ledger import CapExceededError
 from launchframe_providers.llm import LlmClient, LlmRequest, LlmResponse
@@ -29,15 +30,42 @@ class BudgetExceededError(RuntimeError):
         self.cap_usd = cap_usd
 
 
+IMAGE_TOKENS = 5000
+"""Worst case for one image (the API bills by pixels, about 1,600 tokens at the usual size; generous here)."""
+
+
+def _strip_images(node: Any) -> tuple[Any, int]:
+    """The request with every image's base64 data left out, and how many images there were (their data
+    is billed by size in pixels, not by its length as text)."""
+    if isinstance(node, list):
+        out, n = [], 0
+        for x in node:
+            y, k = _strip_images(x)
+            out.append(y)
+            n += k
+        return out, n
+    if isinstance(node, dict):
+        if node.get("type") == "image":
+            return {"type": "image"}, 1
+        out_d, n = {}, 0
+        for key, x in node.items():
+            y, k = _strip_images(x)
+            out_d[key] = y
+            n += k
+        return out_d, n
+    return node, 0
+
+
 def estimate_input_tokens(req: LlmRequest) -> int:
-    """Conservative estimate: ~3 characters per token over the whole request."""
-    body = req.model_dump(mode="json", include={"system", "tools", "messages"})
-    return math.ceil(len(stable_stringify(body)) / 3)
+    """Conservative estimate: ~3 characters per token over the text, plus a generous allowance per image."""
+    body, images = _strip_images(req.model_dump(mode="json", include={"system", "tools", "messages"}))
+    return math.ceil(len(stable_stringify(body)) / 3) + images * IMAGE_TOKENS
 
 
 def worst_case_usd(req: LlmRequest) -> float:
     # a server-side fallback may answer on a dearer model; price the worst case at the fallback tier
-    p = dearest(req.model, FALLBACK_MODEL)
+    # (Haiku is sent without fallbacks, see anthropic_client)
+    p = price_of(req.model) if req.model.startswith("claude-haiku") else dearest(req.model, FALLBACK_MODEL)
     return (estimate_input_tokens(req) * p.cache_write + req.maxTokens * p.output) / 1_000_000
 
 

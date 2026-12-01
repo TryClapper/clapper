@@ -3,6 +3,8 @@ import { AbsoluteFill, interpolateColors, useCurrentFrame, useVideoConfig } from
 import { SceneShell } from "../lib/SceneShell";
 import { ease, enter, shake } from "../lib/motion";
 import { brand } from "../lib/spec";
+import { ROLE, TYPE, problemAt } from "../lib/house";
+import { keyStyle } from "../lib/look";
 import { Card, IconTile, Label, Mono, Persona, Pill, TypeLine, Wave } from "../lib/ui";
 import { Blur, Tilt3D } from "../lib/fx";
 import { Bot, Mail, MessageSquare, PhoneCall, TriangleAlert } from "lucide-react";
@@ -79,16 +81,16 @@ export const Hook: React.FC<Props> = ({ kind = "call", header, caller, agent, ba
     <AbsoluteFill>
       <SceneShell push={[1, 1]} noExit>
         <div style={{ position: "absolute", inset: 0, transform: `scale(${cam})`, display: "flex", alignItems: "center", justifyContent: "center" }}>
-          <Blur id="headWhip" vy={whip(frame) - whip(frame - 1)} k={0.5} style={{ position: "absolute", top: 90, width: "100%", textAlign: "center", fontSize: 78, fontWeight: 800, letterSpacing: -2.5, lineHeight: 1.12,
+          <Blur id="headWhip" vy={whip(frame) - whip(frame - 1)} k={0.5} style={{ position: "absolute", top: 90, width: "100%", textAlign: "center", ...problemAt(TYPE.display.fontSize), lineHeight: 1.12,
             transform: `translateY(${whip(frame)}px)`, opacity: 1 - ease(frame, T.morph[0] + 6, T.morph[0] + 18, 0, 1) }}>
             <div>
               {words.map((w, i) => {
                 const p = enter(frame, fps, T.head + i * 4);
-                return <span key={i} style={{ display: "inline-block", marginRight: 20, opacity: frame < T.head + i * 4 ? 0 : Math.min(1, p * 1.5), transform: `translateY(${(1 - p) * 40}px)` }}>{w}</span>;
+                return <span key={i} style={{ display: "inline-block", marginRight: "0.26em", opacity: frame < T.head + i * 4 ? 0 : Math.min(1, p * 1.5), transform: `translateY(${(1 - p) * 40}px)` }}>{w}</span>;
               })}
             </div>
-            <div style={{ color: brand.danger, opacity: enter(frame, fps, T.head + 26), transform: `translateY(${(1 - enter(frame, fps, T.head + 26)) * 40}px)` }}>
-              <span style={{ display: "inline-block", transform: shake(frame, T.head + 32, 7) }}>{em}</span>
+            <div style={{ opacity: enter(frame, fps, T.head + 26), transform: `translateY(${(1 - enter(frame, fps, T.head + 26)) * 40}px)` }}>
+              <span style={{ ...keyStyle("problem"), transform: shake(frame, T.head + 32, 7) }}>{em}</span>
             </div>
             <div style={{ marginTop: 18, opacity: cap, transform: `translateY(${(1 - cap) * 20}px)` }}><Mono style={{ fontSize: 30, color: brand.muted }}>{caption}</Mono></div>
           </Blur>

@@ -1,0 +1,73 @@
+{
+  "_": "The headline look (the owner picked these three, 2026-11-29). The server writes the look of the video's style as `video`; without it, the first scene whose component name starts with a byScene key decides; brand.headLook always wins. Product screens never take a look: they keep the site's type.",
+  "looks": {
+    "serif": {
+      "family": "Instrument Serif",
+      "weight": 400,
+      "light": 400,
+      "track": "0em",
+      "scale": 1.12
+    },
+    "marker": {
+      "family": "Sora",
+      "weight": 700,
+      "light": 300,
+      "track": "-0.015em",
+      "scale": 0.86
+    },
+    "box": {
+      "family": "Outfit",
+      "weight": 700,
+      "light": 300,
+      "track": "-0.01em",
+      "scale": 0.96
+    }
+  },
+  "byScene": [
+    [
+      "Hook",
+      "box"
+    ],
+    [
+      "ProblemStack",
+      "box"
+    ],
+    [
+      "AllAtOnce",
+      "box"
+    ],
+    [
+      "AlertsEnd",
+      "box"
+    ],
+    [
+      "Switch",
+      "box"
+    ],
+    [
+      "Highlight",
+      "marker"
+    ],
+    [
+      "Tangle",
+      "marker"
+    ],
+    [
+      "Review",
+      "marker"
+    ],
+    [
+      "Day",
+      "serif"
+    ],
+    [
+      "Think",
+      "serif"
+    ],
+    [
+      "Tour",
+      "serif"
+    ]
+  ],
+  "fallback": "marker"
+}
