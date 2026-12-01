@@ -12,7 +12,42 @@ connection to make a video**; without one, the page and the plugin say so and st
 piece being fetched is sent (for example "skill"): never your site, your key, your story or anything about
 you.
 
-<!-- The example video goes here: made by this plugin, from one real run. -->
+## Quick start
+
+In Claude Code:
+
+```
+/plugin marketplace add TryClapper/clapper
+/plugin install clapper@clapper
+```
+
+Then ask: `make a launch video for mysite.com`. You see the storyboard before anything is built.
+
+## What it looks like
+
+The three styles in this edition, shown with made-up products. Your video uses your own site's colours, fonts,
+logo and story.
+
+**Pile:** the problems stack up, then the product clears them.
+
+![Pile: cards of problems stack up, then the product's screens catch and fix them](media/pile.gif)
+
+**Tangle:** everything the old way needs, tangled together.
+
+![Tangle: a web of systems and people testing a voice agent by hand](media/tangle.gif)
+
+**Dilemma:** a hard question, and everything a quick answer misses.
+
+![Dilemma: a hard question with everything that bears on it](media/dilemma.gif)
+
+These are short style samples we rendered, not full videos. A video you make is 30 to 60 seconds, with music and
+sound effects.
+
+### A full video from the hosted app
+
+Acme, a made-up payments product (1:09). It has a voice-over and a style this edition doesn't. Click to watch.
+
+[![Watch the Acme launch video](media/acme-meet.jpg)](https://tryclapper.co/examples/acme-meet.mp4)
 
 ## Two ways in
 
