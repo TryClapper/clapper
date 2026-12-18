@@ -14,7 +14,7 @@ import time
 from collections.abc import Awaitable, Callable, Iterable
 from html.parser import HTMLParser
 from typing import Literal, Protocol
-from urllib.parse import urlsplit
+from urllib.parse import SplitResult, urlsplit
 
 from .psl import registrable, same_site
 
@@ -213,9 +213,23 @@ def check_pasted_link(link: str, app_url: str, seen_hosts: Iterable[str] = ()) -
     link = link.strip()
     u, app = urlsplit(link), urlsplit(app_url)
     host, app_host = (u.hostname or "").lower(), (app.hostname or "").lower()
-    local = app.scheme == "http" and app_host in LOCAL_HOSTS and host == app_host
+    port, app_port = _port(u), _port(app)
+    if port is None or app_port is None:
+        raise LinkRefusedError("paste the link from the login email as it is")
+    # an app on this machine: only its own address, port included (another port is another program on it)
+    local = app.scheme == "http" and app_host in LOCAL_HOSTS and host == app_host and port == app_port
     if (u.scheme != "https" and not (local and u.scheme == "http")) or not host or not app_host:
         raise LinkRefusedError("paste the https link from the login email")
     if not (same_site(host, app_host) or host in {h.lower() for h in seen_hosts if h}):
         raise LinkRefusedError(f"that link is not for {_base(app_host)}")
+    if not local and port not in (443, app_port):  # the site's own https port, or the app's
+        raise LinkRefusedError(f"that link is not for {_base(app_host)}")
     return link
+
+
+def _port(u: SplitResult) -> int | None:
+    """The port a link goes to (its scheme's own when it names none); None when the port isn't a number."""
+    try:
+        return u.port or (443 if u.scheme == "https" else 80)
+    except ValueError:
+        return None
