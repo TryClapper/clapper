@@ -1,6 +1,6 @@
 ---
 name: walkthrough-video
-description: Make a walkthrough (how-to) video of a web app the person uses, in a browser on their own machine. Use when they ask for a walkthrough, tutorial, how-to or demo video of a task in a web app ("make a walkthrough video of inviting a teammate on app.example.com").
+description: Make a walkthrough (how-to) video of a web app the person uses, in a browser on their own machine. Use when they ask for a walkthrough, tutorial, how-to video, step-by-step video guide, onboarding or training video, or a demo of a task in a web app ("make a walkthrough video of inviting a teammate on app.example.com", "a tutorial on exporting a report").
 ---
 
 # Making a walkthrough video

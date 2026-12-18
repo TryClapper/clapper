@@ -1,8 +1,8 @@
 {
   "name": "clapper",
   "displayName": "Clapper Open Source",
-  "version": "0.3.2",
-  "description": "Make launch videos from your product's website and walkthrough videos of a task in your web app, on your own computer: Claude writes the story or finds the steps, you log in to your app yourself, and it renders the mp4.",
+  "version": "0.3.3",
+  "description": "Make walkthroughs, tutorials and how-to videos of any task in your web app, and launch videos from your product's website, on your own computer: Claude finds the steps or writes the story, you log in to your app yourself, and it renders the mp4.",
   "author": {
     "name": "Clapper",
     "url": "https://tryclapper.co"
@@ -12,10 +12,13 @@
   "license": "AGPL-3.0-only",
   "keywords": [
     "video",
-    "launch video",
     "walkthrough",
-    "how-to",
     "tutorial",
+    "how-to video",
+    "step-by-step guide",
+    "product demo",
+    "onboarding",
+    "launch video",
     "remotion",
     "playwright"
   ],

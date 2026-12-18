@@ -1,7 +1,7 @@
 [project]
 name = "clapper-walkthrough-core"
 version = "0.1.2"
-description = "The walkthrough engine shared by Clapper and the open clapper-walkthrough: browser tools and their rules, the login hand-off, page readiness, the recorded take, script timing and voice fitting, the grounding checker and the event channel."
+description = "The walkthrough engine shared by Clapper and Clapper Open Source: browser tools and their rules, the login hand-off, page readiness, the recorded take, script timing and voice fitting, the grounding checker and the event channel."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
