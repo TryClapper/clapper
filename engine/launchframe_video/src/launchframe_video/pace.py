@@ -35,6 +35,8 @@ PACES: Final[dict[str, Pace]] = {
     "aura-2-thalia-en": Pace(0.28, 0.73, "2026-11-29, 15 takes of 5 lines"),
     "george": Pace(0.336, 0.370, "2026-12-01, 20 takes of 10 lines"),  # through OpenRouter, 0.25 s off
     "aura-2-mars-en": Pace(0.314, 0.497, "2026-12-01, 30 takes of 10 lines"),  # 0.36 s off on average
+    # Eleven v4 Turbo via OpenRouter, 0.56 s off
+    "chris": Pace(0.360, 0.160, "2026-12-05, 20 takes of 10 lines"),
 }
 
 AIR_S: Final = 0.3

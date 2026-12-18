@@ -1,7 +1,7 @@
 // Only for `kit check` / `build`: measures what is really drawn and reports it to kit.mjs (one console line a
 // frame, read there by audit.mjs). In a normal render it adds nothing.
 import React, { useLayoutEffect, useRef, useState } from "react";
-import { continueRender, delayRender, useCurrentFrame } from "remotion";
+import { continueRender, delayRender, useCurrentFrame, useVideoConfig } from "remotion";
 
 declare const process: { env: Record<string, string | undefined> }; // set by kit.mjs; no node types needed
 const ON = process.env.LF_AUDIT === "1";
@@ -10,7 +10,7 @@ type Seen = { opacity: number; blur: number; scale: number };
 const num = (s: string | null | undefined) => Number(s) || 0;
 
 /** Report one frame: text cut off, boxes at the frame's edge, small letters, and each headline line's sharpness. */
-const measure = (root: HTMLElement) => {
+const measure = (root: HTMLElement, full = true) => {
   const seen = new Map<Element, Seen>(), painted = new Map<Element, boolean>();
   const look = (el: Element): Seen => {
     const known = seen.get(el);
@@ -69,17 +69,43 @@ const measure = (root: HTMLElement) => {
       if (el.closest("[data-focus-text]") === null) sizes[Math.round(px)] = (sizes[Math.round(px)] ?? 0) + text.length;
     }
   }
-  return { cut, edge, lines, sizes };
+  // the heaviest measures, on the frames kit's sample plan names full (FULL_EVERY apart, the last frame and through
+  // a count)
+  // the hosted app's own checks, measured beside these
+  let more: Record<string, unknown> = {};
+  // a counter still counting (its frames are measured densely: kit's sample plan)
+  const counting = Array.from(root.querySelectorAll<HTMLElement>("[data-count-final]")).some((el) => {
+    const fin = Number(String(el.dataset.countFinal).replace(/[^\d.]/g, ""));
+    return shown(el) && Number.isFinite(fin) && String(Math.round(fin)) !== el.dataset.countShown && Number(el.dataset.countShown) > 0;
+  });
+  return { cut, edge, lines, sizes, counting, ...more };
 };
 
+
 const Probe: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const frame = useCurrentFrame(), ref = useRef<HTMLDivElement>(null);
+  const frame = useCurrentFrame(), ref = useRef<HTMLDivElement>(null), { durationInFrames } = useVideoConfig();
   const [handle] = useState(() => delayRender("audit fonts"));
   const [ready, setReady] = useState(false);
   useLayoutEffect(() => { document.fonts.ready.then(() => { setReady(true); continueRender(handle); }); }, [handle]);
   useLayoutEffect(() => {
-    if (ready && ref.current) console.log("LFAUDIT " + JSON.stringify({ f: frame, ...measure(ref.current) }));
-  }, [frame, ready]);
+    if (!ready || !ref.current) return;
+    // measured once the frame's layout has settled (pieces that size themselves to their words do it in their own
+    // effects): two animation frames later, the render held until then
+    const handle = delayRender("audit settle");
+    const root = ref.current;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      try { report(root); } finally { continueRender(handle); }
+    }));
+  }, [frame, ready, durationInFrames]);
+  const report = (root: HTMLElement) => {
+    // The full measures on every FULL_EVERY-th frame counted back from the last (so the settled last frame is one), and on
+    // every frame a counter is counting
+    const every = Number(process.env.LF_AUDIT_FULL_EVERY) || 1;
+    const counting = Array.from(root.querySelectorAll<HTMLElement>("[data-count-final]"))
+      .some((el) => String(Math.round(Number(String(el.dataset.countFinal).replace(/[^\d.]/g, "")))) !== el.dataset.countShown);
+    const full = every <= 1 || (durationInFrames - 1 - frame) % every === 0 || counting;
+    console.log("LFAUDIT " + JSON.stringify({ f: frame, ...measure(root, full) }));
+  };
   return <div ref={ref} style={{ position: "absolute", inset: 0 }}>{children}</div>;
 };
 

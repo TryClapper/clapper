@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import colorsys
 import copy
+import itertools
 import json
 import logging
 import re
@@ -34,8 +35,13 @@ DRAFT: Final = "draft.json"
 MAX_SCREENSHOTS: Final = 8
 MAX_IMAGE_BYTES: Final = 8 * 1024 * 1024
 MAX_LOGO_BYTES: Final = 2 * 1024 * 1024
+MAX_LOGO_PIXELS: Final = 16_000_000
+"""a logo past 4000×4000 pixels is never decoded here (2026-12-17 sweep: a 2 MB logo of 10,000×10,000
+pixels needed about 3 GB in the API to make its dark version, enough to stop it for everyone)"""
 MAX_SCENE_IMAGE_FILES: Final = 24
 BRAND_KEYS: Final = ("background", "text", "accent", "font")
+WEAR_KEYS: Final = ("danger", "success")
+"""what a brand read from the person's files adds for the run (``inputs/brand.json``): its red and green"""
 
 Kind = Literal["product", "feature"]
 DraftState = Literal["fetching", "ready", "failed"]
@@ -67,7 +73,8 @@ def new_draft(
     is one of :data:`styles.OFFERED` (``auto``: hook, problem, fix; we pick how the problem is shown)."""
     from launchframe_video.story import blank_story
 
-    if style not in OFFERED:
+    allowed = style in OFFERED
+    if not allowed:
         raise BadInputError(PICK_A_STYLE)
     if length not in lengths_for(style):
         raise BadInputError(f"{name_of(style)} needs {_lengths_words(style)}")
@@ -91,6 +98,8 @@ def new_draft(
     }
 
 
+
+
 PICK_A_STYLE: Final = "pick one of the styles, or Auto"
 
 
@@ -107,9 +116,9 @@ def clean_about(raw: dict[str, Any]) -> dict[str, str]:
 
 
 def _lengths_words(style: str) -> str:
-    from launchframe_video.story import LENGTHS
+    from launchframe_video.story import seconds_for
 
-    lo = min(LENGTHS[k][0] for k in lengths_for(style))
+    lo = min(seconds_for(k, style)[0] for k in lengths_for(style))
     return f"{lo} seconds or longer"
 
 
@@ -177,6 +186,80 @@ def _luma(hex_: str) -> float:
     return 0.2126 * r + 0.7152 * g + 0.0722 * b
 
 
+def _thin_lines(opaque: Any, axis: int) -> Any:
+    """Rows (axis 1) that belong to a thin line across the picture: a header's border or the edge of the
+    next band, cut out together with the logo. Bands of rows with ink, split by empty rows; a band at most
+    4 px deep whose ink spans most of the width is a line, not the logo."""
+    import numpy as np
+
+    filled = opaque.any(axis=axis)
+    span = opaque.sum(axis=axis)
+    across = opaque.shape[axis]
+    drop = np.zeros_like(filled)
+    i, n = 0, len(filled)
+    while i < n:
+        if not filled[i]:
+            i += 1
+            continue
+        j = i
+        while j < n and filled[j]:
+            j += 1
+        if j - i <= 4 and span[i:j].max() >= 0.8 * across:
+            drop[i:j] = True
+        i = j
+    return drop
+
+
+def trim_logo_cut(src: Path, dst: Path) -> bool:
+    """A logo cut from a page's header can carry the header's border line, a sliver of the next band and
+    wide empty margins. Cut it off at that line and trim the margins to a band of its own background a
+    quarter of the logo's height deep. The background itself stays: the video sets the ground around the
+    logo to the same colour, so the logo sits in it (src/lib/logo.tsx). Writes a PNG to ``dst``; False when
+    there was nothing to cut (nothing written)."""
+    from PIL import Image
+
+    try:
+        with Image.open(src) as im:
+            rgba = im.convert("RGBA")
+    except (OSError, ValueError):
+        return False
+    import numpy as np
+
+    a = np.asarray(rgba).astype(float)
+    h, w = a.shape[:2]
+    if h < 8 or w < 8:
+        return False
+    sides = (a[:2], a[-2:], a[:, :2], a[:, -2:])
+    ring = np.concatenate([x.reshape(-1, 4) for x in sides])
+    if float((ring[:, 3] < 128).mean()) > 0.5:
+        return False  # no background: nothing was cut with it
+    bg = np.median(ring[:, :3], axis=0)
+    ink = (np.abs(a[:, :, :3] - bg).sum(axis=2) >= 45) & (a[:, :, 3] > 128)
+    lines = _thin_lines(ink, 1)
+    # the stretch of rows between lines (or the picture's edges) that holds the most ink is the logo's
+    cuts = [0, *[int(y) for y in np.nonzero(lines)[0]], h]
+    best, best_ink = (0, h), -1
+    for top, bottom in itertools.pairwise(cuts):
+        top = top + 1 if lines[top] else top
+        if bottom - top < 4:
+            continue
+        got = int(ink[top:bottom].sum())
+        if got > best_ink:
+            best, best_ink = (top, bottom), got
+    y0, y1 = best
+    # then the empty margin: a band of the logo's own background a quarter of its height deep stays round it
+    ys, xs = np.nonzero(ink[y0:y1])
+    if not len(ys):
+        return False
+    pad = max(4, round((ys.max() - ys.min() + 1) * 0.25))
+    t, b = max(y0, y0 + ys.min() - pad), min(y1, y0 + ys.max() + 1 + pad)
+    left, right = max(0, xs.min() - pad), min(w, xs.max() + 1 + pad)
+    if (t, b, left, right) == (0, h, 0, w):
+        return False
+    Image.fromarray(a[t:b, left:right].round().astype(np.uint8), "RGBA").save(dst, format="PNG")
+    return True
+
+
 def fit_logo_to_background(path: Path, background: str, accent: str, text: str) -> str | None:
     """A white logo (made for a dark header) on a light video background would vanish: colour it in the
     site's accent (else its text colour), keeping its shape. Returns the colour used, or None (left as is:
@@ -207,7 +290,126 @@ def fit_logo_to_background(path: Path, background: str, accent: str, text: str) 
     return ink
 
 
-def finish_fetch(run_dir: Path, summary: str, fonts: list[str] | None = None) -> dict[str, Any]:
+_DARK_LUM: Final = 0.35
+"""below this lightness (0-1) a grey pixel or colour is the logo's dark ink (a wordmark, its text)"""
+_GREY_SPREAD: Final = 40
+"""a colour whose channels differ by less than this (0-255) is a grey: no hue of the brand's own"""
+
+
+def _ink(r: int, g: int, b: int) -> bool:
+    """A dark, low-saturation colour: a logo's text, which vanishes on a dark background."""
+    lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255
+    return lum < _DARK_LUM and max(r, g, b) - min(r, g, b) < _GREY_SPREAD
+
+
+_SVG_COLOUR: Final = re.compile(
+    r"(?P<pre>(?:fill|stroke|stop-color|color)\s*(?:=\s*[\"']|:\s*))"
+    r"(?P<c>#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b|rgb\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*\)|black\b)",
+    re.IGNORECASE,
+)
+
+
+def _rgb_of(c: str) -> tuple[int, int, int] | None:
+    c = c.strip().lower()
+    if c == "black":
+        return 0, 0, 0
+    if c.startswith("#"):
+        h = c[1:]
+        h = "".join(x * 2 for x in h) if len(h) == 3 else h
+        return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+    nums = [int(n) for n in re.findall(r"\d+", c)]
+    return (nums[0], nums[1], nums[2]) if len(nums) == 3 else None
+
+
+def svg_for_dark(svg: str) -> str:
+    """An SVG logo for a dark background: every dark, low-saturation fill or stroke colour (its text) made
+    white, the coloured parts kept; shapes with no fill of their own (black by default) take white from the
+    root."""
+
+    def swap(m: re.Match[str]) -> str:
+        rgb = _rgb_of(m["c"])
+        return m["pre"] + ("#ffffff" if rgb is not None and _ink(*rgb) else m["c"])
+
+    out = _SVG_COLOUR.sub(swap, svg)
+    root = re.search(r"<svg\b[^>]*>", out, re.IGNORECASE)
+    if root and not re.search(r"\sfill\s*=|fill\s*:", root[0], re.IGNORECASE):
+        tag = root[0]
+        out = out.replace(tag, tag[:4] + ' fill="#ffffff"' + tag[4:], 1)
+    return out
+
+
+def logo_too_big(data: bytes) -> bool:
+    """True for a PNG, JPG or WebP logo past :data:`MAX_LOGO_PIXELS`, read from its header only."""
+    import io
+    import warnings
+
+    from PIL import Image
+
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            with Image.open(io.BytesIO(data)) as im:
+                w, h = im.size
+    except Image.DecompressionBombError:
+        return True
+    except Exception:  # an SVG, or unreadable: the other checks decide
+        return False
+    return w * h > MAX_LOGO_PIXELS
+
+
+def logo_for_dark(src: Path, folder: Path, stem: str = "logo-dark") -> Path:
+    """A logo for a dark background, from ``src``, written to ``folder`` as ``<stem>.<ext>``: its dark ink
+    would vanish on it, so the dark, low-saturation pixels (a black wordmark, the text beside a coloured
+    mark) are made white, keeping their shape and the coloured parts as they are (a single-colour dark logo
+    turns all white). An SVG gets the same on its fill and stroke colours. A logo on its own box, or a
+    picture we can't read, is copied as it is. Returns the file."""
+    from PIL import Image
+
+    def copy_as_is() -> Path:
+        dest = folder / f"{stem}{src.suffix.lower()}"
+        shutil.copyfile(src, dest)
+        return dest
+
+    if src.suffix.lower() == ".svg":
+        raw = read_plain(src)
+        if raw is None:
+            return copy_as_is()
+        dest = folder / f"{stem}.svg"
+        dest.write_text(svg_for_dark(raw))
+        return dest
+    try:
+        with Image.open(src) as im:  # the header only, so far
+            w, h = im.size
+            if w * h > MAX_LOGO_PIXELS:
+                return copy_as_is()
+            rgba = im.convert("RGBA")
+    except (OSError, ValueError, Image.DecompressionBombError):
+        return copy_as_is()
+    import numpy as np
+
+    arr = np.asarray(rgba).astype(int)
+    a = arr.reshape(-1, 4)
+    px = a[a[:, 3] > 128][:, :3]
+    see_through = float((a[:, 3] <= 128).mean()) > 0.05  # a logo on its own box stays as it is
+    if len(px) < 50 or not see_through:
+        return copy_as_is()
+    rgb = arr[..., :3]
+    lum = (0.2126 * rgb[..., 0] + 0.7152 * rgb[..., 1] + 0.0722 * rgb[..., 2]) / 255
+    ink = (lum < _DARK_LUM) & ((rgb.max(axis=-1) - rgb.min(axis=-1)) < _GREY_SPREAD) & (arr[..., 3] > 0)
+    if not ink[arr[..., 3] > 128].any():
+        return copy_as_is()  # nothing dark to lose: a coloured or light logo shows on dark as it is
+    out = arr.copy()
+    out[ink, 0:3] = 255
+    dest = folder / f"{stem}.png"
+    Image.fromarray(out.astype("uint8"), "RGBA").save(dest, format="PNG")
+    return dest
+
+
+def finish_fetch(
+    run_dir: Path,
+    summary: str,
+    fonts: list[str] | None = None,
+) -> dict[str, Any]:
     """Read the capture written under ``inputs/out/capture`` into the draft: brand and logo."""
     draft = load_draft(run_dir) or {}
     cap = inputs_dir(run_dir) / "out" / "capture"
@@ -221,11 +423,12 @@ def finish_fetch(run_dir: Path, summary: str, fonts: list[str] | None = None) ->
     draft.update(state="ready", error=None, fetched=fetched)
     draft["brand"] = {**fetched, **{k: v for k, v in (draft.get("brand") or {}).items() if v}}
     logo = cap / "1-logo.png"
+    mark = inputs_dir(run_dir) / "logo.png"
     if draft.get("logo") is None and logo.is_file() and not logo.is_symlink():
-        shutil.copyfile(logo, inputs_dir(run_dir) / "logo.png")
+        shutil.copyfile(logo, mark)
+        trim_logo_cut(mark, mark)  # the header's border line cut with it goes; its background stays
         draft["logo"] = {"file": "logo.png", "source": "site"}
         b = draft["brand"]
-        mark = inputs_dir(run_dir) / "logo.png"
         ink = fit_logo_to_background(mark, b["background"], b["accent"], b["text"])
         if ink:
             draft["logo"]["recoloured"] = ink
@@ -623,7 +826,10 @@ def set_look(work: Path, look: str | None) -> None:
     file.write_text(json.dumps(table, indent=2) + "\n")
 
 
-def hand_over(run_dir: Path, work: Path) -> dict[str, Any] | None:
+def hand_over(
+    run_dir: Path,
+    work: Path,
+) -> dict[str, Any] | None:
     """Copy the confirmed brand, logo and screenshots into ``work/inputs/`` for the agent. Returns the
     draft, or ``None`` when the video was started without one (straight from a URL)."""
     draft = load_draft(run_dir)
@@ -647,7 +853,7 @@ def hand_over(run_dir: Path, work: Path) -> dict[str, Any] | None:
         (work / "STORYBOARD.md").write_text(
             storyboard_md(draft["story"], product=host, image_files=files, uploads=uploads)
         )
-    shots = [s for s in draft.get("screenshots", []) if (src / s["file"]).is_file()]
+    shots = handed_screenshots(run_dir, draft)
     if shots:
         (dst / "screenshots").mkdir(exist_ok=True)
         for s in shots:
@@ -656,6 +862,12 @@ def hand_over(run_dir: Path, work: Path) -> dict[str, Any] | None:
             json.dumps([{"file": s["file"], "note": s.get("note", "")} for s in shots], indent=2)
         )
     return draft
+
+
+def handed_screenshots(run_dir: Path, draft: dict[str, Any]) -> list[dict[str, Any]]:
+    """The draft's screenshots that are there, in its order."""
+    src = inputs_dir(run_dir)
+    return [s for s in draft.get("screenshots", []) if (src / s["file"]).is_file()]
 
 
 def reuse_capture(run_dir: Path, work: Path, url: str) -> str | None:

@@ -37,6 +37,8 @@ from claude_agent_sdk import (
 from starlette.requests import cookie_parser
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from launchframe_video import config_files
+
 HOST: Final = "127.0.0.1"
 LOCAL_NAMES: Final = frozenset({"127.0.0.1", "localhost", "[::1]", "::1"})
 
@@ -283,6 +285,8 @@ def protected(path: str, root: Path) -> bool:
         p = (p if p.is_absolute() else root / p).resolve()
     except (OSError, ValueError, RuntimeError):
         return True
+    if config_files.is_config(path, root):
+        return True
     r = root.resolve()
     if p.parent == r and any(fnmatch.fnmatch(p.name, pat) for pat in PROTECTED_FILES):
         return True
@@ -293,7 +297,8 @@ def protected_paths(root: Path) -> list[Path]:
     """What the sandbox may never write in the video folder (the OS-level side of ``protected``)."""
     r = root.resolve()
     found = [p for pat in PROTECTED_FILES for p in r.glob(pat)]
-    return sorted({*(r / n for n in PROTECTED), *(r / n for n in CONFIG_NAMES), *found})
+    named = [r / n for n in (*PROTECTED, *CONFIG_NAMES)]
+    return sorted({*named, *found, *config_files.deny_write(r)})
 
 
 def command_ok(command: str, root: Path, kit: Path) -> str | None:

@@ -29,7 +29,16 @@ let families = args;
 if (!families.length) {
   const spec = existsSync("video.json") ? JSON.parse(readFileSync("video.json", "utf8")) : {};
   const brand = spec.brand ?? {};
-  families = [brand.font, brand.ui, brand.mono, "Inter", "Instrument Serif", headLook(spec)].filter(Boolean); // the serif for quoted cards
+  families = [brand.font, brand.ui, brand.mono, "Inter", "Instrument Serif", headLook(spec), ...drawnFonts()].filter(Boolean); // the serif for quoted cards
+}
+
+
+/** The sketchbook look's hand lettering (src/lib/drawn.tsx), when any scene draws with it. */
+function drawnFonts() {
+  const dir = "src/scenes";
+  if (!existsSync(dir)) return [];
+  const uses = readdirSync(dir).some((f) => /\.tsx$/.test(f) && /lib\/drawn/.test(readFileSync(path.join(dir, f), "utf8")));
+  return uses ? ["Patrick Hand", "Gochi Hand"] : [];
 }
 
 /** The headline look's family, picked the same way as src/lib/look.tsx. */

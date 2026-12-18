@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from typing import Any, Final, Literal
 
 Provider = Literal["anthropic", "openrouter"]
-Action = Literal["story", "video", "fix", "check", "helper"]
+Action = Literal["story", "video", "fix", "check", "helper", "intent", "writeup"]
 
 OPENROUTER_BASE: Final = "https://openrouter.ai/api"
 OPENROUTER_KEY_ENV: Final = "OPENROUTER_API_KEY"
@@ -37,6 +37,9 @@ CATALOG: Final[tuple[ModelInfo, ...]] = (
     ModelInfo(
         "claude-sonnet-5-5", "Claude Sonnet 5.5", "anthropic", "faster and about half the price of Opus"
     ),
+    ModelInfo(
+        "claude-haiku-5-5", "Claude Haiku 5.5", "anthropic", "the smallest and cheapest; for quick reads"
+    ),
     ModelInfo("moonshotai/kimi-k3", "Kimi K3", "openrouter", "Moonshot's newest; through OpenRouter"),
     ModelInfo("moonshotai/kimi-k3.1-pro", "Kimi K3.1 Pro", "openrouter", "through OpenRouter"),
     ModelInfo(
@@ -52,13 +55,17 @@ ACTIONS: Final[dict[Action, str]] = {
     "fix": "AI fixes (a change asked in plain words)",
     "check": "Checking a story the person changed",
     "helper": "Small helpers (picking the words to highlight in a scene's images and cards)",
+    "intent": "Reading what the person asks for in the Agent chat (charged with the job it starts)",
+    "writeup": "Writing up a finished video (a help page, how-to, changelog...)",
 }
 DEFAULTS: Final[dict[Action, str]] = {
-    "story": "claude-opus-5-5",
-    "video": "claude-opus-5-5",
-    "fix": "claude-opus-5-5",
+    "story": "claude-sonnet-5-5",  # 2026-12-06: launch videos on Sonnet (cost); Opus stays a choice
+    "video": "claude-sonnet-5-5",
+    "fix": "claude-sonnet-5-5",
     "check": "claude-sonnet-5-5",
     "helper": "claude-sonnet-5-5",
+    "intent": "claude-haiku-5-5",
+    "writeup": "claude-sonnet-5-5",
 }
 
 

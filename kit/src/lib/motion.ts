@@ -20,7 +20,8 @@ export const exit = (frame: number, start: number, dur = EXIT) =>
 
 /** Easy-ease for camera moves. */
 export const ease = (frame: number, from: number, to: number, a: number, b: number) =>
-  interpolate(frame, [from, to], [a, b], {
+  // a range moved to nothing (or backwards) is a step at its start, never an error
+  interpolate(frame, [from, Math.max(to, from + 0.001)], [a, b], {
     easing: Easing.inOut(Easing.cubic),
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",

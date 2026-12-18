@@ -1,52 +1,71 @@
 import React from "react";
 import { useCurrentFrame, useVideoConfig } from "remotion";
 import { SceneShell } from "../lib/SceneShell";
-import { arc, ease, enter, pressFx } from "../lib/motion";
+import { arc, ease, pressFx } from "../lib/motion";
+import { cameraAt, motionStyle } from "../lib/motionTable";
 import { Pressable } from "../lib/product";
 import { brand } from "../lib/spec";
 import { ROLE, TYPE, headAt } from "../lib/house";
-import { Cursor, GRAD, Grad, Mono } from "../lib/ui";
+import { Cursor, Grad, Mono } from "../lib/ui";
 import { CtaBackdrop } from "../lib/handoff";
+import { inkOn, launchLogo, LogoGround, LogoMotion, useLogoLook } from "../lib/logo";
 
-// Wordmark 0, line 14 / 24, button 32, pill 44; cursor arcs 64–94, presses at PRESS.
-export const PRESS = 96;
+// Logo 0 (LogoMotion), line 14 / 24, button 32, pill 44; the cursor arcs to the button and presses it.
+export const T = { line: 14, em: 24, button: 32, pill: 44, press: 96 };
+// a slow push in, all scene long
+export const CAMERA = [{ at: 0, x: 960, y: 540, zoom: 1 }, { at: 180, x: 960, y: 540, zoom: 1.05 }];
+export const MOTION = {
+  wordmark: { kind: "picture", anim: "popTurn", at: 0, size: 0.8, rot: -60 },
+  // the headline's two halves are alike: one group
+  line: { kind: "text", group: "headline", anim: "rise", at: T.line, dur: 51, dist: 30, ease: "spring", damping: 14, stiffness: 120, mass: 1 },
+  em: { kind: "text", group: "headline", anim: "rise", at: T.em, dur: 51, dist: 30, ease: "spring", damping: 14, stiffness: 120, mass: 1 },
+  button: { kind: "button", anim: "rise", at: T.button, dur: 51, dist: 30, ease: "spring", damping: 14, stiffness: 120, mass: 1 },
+  press: { kind: "button", anim: "press", at: T.press, dur: 24, ring: 16 },
+  pill: { kind: "badge", anim: "fade", at: T.pill, dur: 51, ease: "spring", damping: 14, stiffness: 120, mass: 1 },
+  cursor: { kind: "cursor", anim: "path", keys: [{ at: 64, x: 1150, y: 1060 }, { at: 94, x: 760, y: 668 }] },
+};
+const M = MOTION;
+export const PRESS = M.press.at;
 
 export const Cta: React.FC<{ word1: string; word2: string; pre: string; em: string; button: string; sub: string; command: string; commandNote?: string }> = ({ word1, word2, pre, em, button, sub, command, commandNote }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
-  const w = enter(frame, fps, 0), l1 = enter(frame, fps, 14), l2 = enter(frame, fps, 24), b = enter(frame, fps, 32), pl = enter(frame, fps, 44);
-  const cur = arc({ x: 1150, y: 1060 }, { x: 760, y: 668 }, ease(frame, 64, PRESS - 2, 0, 1));
+
+  // the cursor along its keys, curved between
+  const ks = M.cursor.keys, seg = Math.max(0, ks.findIndex((k, i) => i > 0 && frame < k.at) - 1);
+  const ka = ks[frame >= ks[ks.length - 1]!.at ? ks.length - 2 : seg]!, kb = ks[frame >= ks[ks.length - 1]!.at ? ks.length - 1 : seg + 1]!;
+  const cur = arc(ka, kb, ease(frame, ka.at, kb.at, 0, 1));
   const done = frame >= PRESS + 4;
+  const zoom = cameraAt(CAMERA, frame).zoom;
+  const logo = { ...launchLogo(brand, `${word1}${word2}`), name: `${word1}${word2}` }, look = useLogoLook(logo.src);
   return (
-    <SceneShell push={[1, 1.05]} noExit>
+    <SceneShell push={[zoom, zoom]} noExit>
       <CtaBackdrop /> {/* same component ProductDemo's closing wipe reveals */}
-      <div style={{ textAlign: "center" }}>
-        <div style={{ display: "inline-flex", alignItems: "center", gap: 26, opacity: Math.min(1, w * 1.4), transform: `scale(${0.8 + 0.2 * w})` }}>
-          <div style={{ width: 104, height: 104, borderRadius: 26, background: GRAD, display: "flex", alignItems: "center", justifyContent: "center", transform: `rotate(${(1 - w) * -60}deg)` }}>
-            <svg width="62" height="62" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M5 12.5l4.5 4.5L19 7.5" strokeDasharray="24" strokeDashoffset={24 * (1 - Math.min(1, w))} />
-            </svg>
-          </div>
-          <div style={{ fontSize: 130, letterSpacing: -5 }}><span style={{ fontWeight: 500 }}>{word1}</span><span style={{ fontWeight: 800 }}>{word2}</span></div>
+      {/* a logo on its own box: its colour opens out from the logo and fills the frame */}
+      <LogoGround ground={look.ground} t={(frame - M.wordmark.at) / fps} length={0.7} cy="34%" z={0} />
+      <div style={{ textAlign: "center", position: "relative" }}>
+        {/* the client's logo, animated (src/lib/logo.tsx): alone when it has the name, else mark + name in their font */}
+        <div data-motion="wordmark" style={{ display: "inline-flex", justifyContent: "center" }}>
+          <LogoMotion logo={logo} t={(frame - M.wordmark.at) / fps} length={0.9} height={120} color={brand.fg} glow={brand.accent} />
         </div>
-        <div style={{ ...headAt(TYPE.display.fontSize), marginTop: 30 }}>
-          <span style={{ display: "inline-block", opacity: l1, transform: `translateY(${(1 - l1) * 30}px)` }}>{pre}</span>{" "}
-          <span style={{ display: "inline-block", opacity: l2, transform: `translateY(${(1 - l2) * 30}px)` }}><Grad>{em}</Grad></span>
+        <div style={{ ...headAt(TYPE.display.fontSize), marginTop: 30, ...(look.ground ? { color: inkOn(look.ground).ink } : {}) }}>
+          <span data-motion="line" style={{ display: "inline-block", ...motionStyle(M.line, frame) }}>{pre}</span>{" "}
+          <span data-motion="em" style={{ display: "inline-block", ...motionStyle(M.em, frame) }}><Grad>{em}</Grad></span>
         </div>
-        <div style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: 30, marginTop: 52, opacity: b, transform: `translateY(${(1 - b) * 30}px)` }}>
-          <Pressable frame={frame} at={PRESS} radius={14}>
+        <div data-motion="button" style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: 30, marginTop: 52, ...motionStyle(M.button, frame) }}>
+          <Pressable data-motion="press" frame={frame} at={PRESS} radius={14}>
             <div style={{ background: brand.fg, color: "#fff", borderRadius: 14, padding: "24px 44px", ...ROLE.uiStrong, fontSize: 36,
-              boxShadow: done ? `0 0 0 ${ease(frame, PRESS, PRESS + 24, 0, 16)}px rgba(99,102,241,${ease(frame, PRESS, PRESS + 24, 0.35, 0)})` : "0 20px 40px -20px rgba(17,24,39,0.5)" }}>
+              boxShadow: done ? `0 0 0 ${ease(frame, PRESS, PRESS + M.press.dur, 0, M.press.ring)}px rgba(99,102,241,${ease(frame, PRESS, PRESS + M.press.dur, 0.35, 0)})` : "0 20px 40px -20px rgba(17,24,39,0.5)" }}>
               {button} →
             </div>
           </Pressable>
           <div style={{ fontSize: 30, color: brand.muted, fontWeight: 500 }}>{sub}</div>
         </div>
-        <div style={{ display: "inline-flex", marginTop: 40, background: brand.surface, border: `1.5px solid ${brand.line}`, borderRadius: 12, padding: "12px 22px", opacity: pl }}>
+        <div data-motion="pill" style={{ display: "inline-flex", marginTop: 40, background: brand.surface, border: `1.5px solid ${brand.line}`, borderRadius: 12, padding: "12px 22px", ...motionStyle(M.pill, frame) }}>
           <Mono style={{ fontSize: 26, color: brand.fg }}>{command}{commandNote ? <> <span style={{ color: brand.pass }}>{commandNote}</span></> : null}</Mono>
         </div>
       </div>
-      {frame >= 64 && <Cursor x={cur.x} y={cur.y} scale={pressFx(frame, PRESS).squish} />}
+      {frame >= ks[0]!.at && <Cursor data-motion="cursor" x={cur.x} y={cur.y} scale={pressFx(frame, PRESS).squish} />}
     </SceneShell>
   );
 };

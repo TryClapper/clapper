@@ -2,7 +2,7 @@
 // launch-kit CLI. All output is short on purpose: every line printed here is
 // read by Claude, so no progress bars, no render logs.
 //
-//   node scripts/kit.mjs status                 scene table: frames, start, status, cache, VO budget, DEAD AIR, LAYOUT, HARD-CODED TEXT
+//   node scripts/kit.mjs status                 scene table: frames, start, status, cache, VO budget, DEAD AIR, LAYOUT, HARD-CODED TEXT, CARDS (CARDS.md)
 //   node scripts/kit.mjs still s02 90 [s03 0]   small JPEG stills (40% scale) → out/stills/
 //   node scripts/kit.mjs scene s02 [s03]        render scenes if changed, then report empty-frame runs
 //   node scripts/kit.mjs seams                  (also BARE STAGE: nothing on screen 10 frames either side of a cut)
@@ -13,15 +13,17 @@
 //
 // Env: REMOTION_BROWSER (path to Chrome if the download is blocked), SCALE (still scale, default 0.4), CONCURRENCY, PRESET (x264, default veryfast; use slow for delivery)
 import { bundle } from "@remotion/bundler";
-import { renderFrames, renderMedia, renderStill, selectComposition } from "@remotion/renderer";
+import { getCompositions, openBrowser, renderFrames, renderMedia, renderStill, selectComposition } from "@remotion/renderer";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync, rmSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, writeFileSync, rmSync, utimesSync } from "node:fs";
 import { cpus } from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { hardCodedText, report as textReport } from "./text-check.mjs";
 import { allowedRoots, guardWebpack } from "./bundle-guard.mjs";
-import { judge, STEP } from "./audit.mjs";
+import { blankReport, COARSE, FULL_EVERY, framePasses, judge, refineFrames } from "./audit.mjs";
+import { cardProblems, readProduct } from "./cards.mjs";
 
 const ROOT = process.cwd();
 const OUT = path.join(ROOT, "out");
@@ -40,6 +42,8 @@ for (const s of spec.scenes) {
 const { fps } = spec.meta;
 if (!Number.isInteger(fps) || fps <= 0 || fps > 120) { console.error("error: meta.fps must be a whole number 1-120"); process.exit(1); }
 const total = spec.scenes.reduce((n, s) => n + s.frames, 0);
+// The editor's cut list, when the video has one: only `build` plays it. Scenes are rendered, cached and checked whole.
+let cut = null, length = total;
 const [cmd = "status", ...args] = process.argv.slice(2);
 const browserExecutable = process.env.REMOTION_BROWSER || null; // set if Chrome download is blocked
 const concurrency = Number(process.env.CONCURRENCY) || Math.max(1, cpus().length);
@@ -53,12 +57,23 @@ const libHash = createHash("sha256");
 for (const b of readAll("src/lib")) libHash.update(b);
 const LIB = libHash.digest("hex");
 
+// The person's looks for a scene (video.json `looks`, written by the editor's Update), handed to its render page;
+// none: the render is as it always was.
+let sceneLooks = () => null, sceneEnv = () => ({}), videoRecolour = () => null, videoRefont = () => null, sceneMoments = () => null;
 const sceneHash = (s) => {
   const h = createHash("sha256");
   const file = `src/scenes/${s.component}.tsx`;
   h.update(JSON.stringify({ s: { ...s, status: undefined, vo: undefined }, brand: spec.brand, meta: spec.meta, shared: spec.shared }));
   h.update(LIB);
   if (existsSync(file)) h.update(readFileSync(file));
+  const looks = sceneLooks(s); // only when it has some: every scene rendered before keeps its render
+  if (looks) h.update(JSON.stringify({ looks }));
+  const recolour = videoRecolour(); // likewise
+  if (recolour) h.update(JSON.stringify({ recolour }));
+  const refont = videoRefont(); // likewise
+  if (refont) h.update(JSON.stringify({ refont }));
+  const moments = sceneMoments(s); // likewise
+  if (moments) h.update(JSON.stringify({ moments }));
   return h.digest("hex").slice(0, 12);
 };
 const cached = (s) => path.join(SCENES_DIR, `${s.id}.${sceneHash(s)}.mp4`);
@@ -72,25 +87,32 @@ const find = (id) => {
 };
 let serveUrl;
 // the scenes may import only from this folder and the packages (bundle-guard.mjs)
+let webpackOverride = () => guardWebpack(allowedRoots(ROOT));
 const getBundle = async () => (serveUrl ??= await bundle({
-  entryPoint: path.join(ROOT, "src/index.ts"), onProgress: () => {}, webpackOverride: guardWebpack(allowedRoots(ROOT)),
+  entryPoint: path.join(ROOT, "src/index.ts"), onProgress: () => {}, webpackOverride: webpackOverride(),
 }));
 // Each bundle is a ~75 MB copy of the project in the temp folder: remove it when the command ends, or a day of renders fills the disk.
 process.on("exit", () => { if (serveUrl && !/^https?:/.test(serveUrl)) rmSync(serveUrl, { recursive: true, force: true }); });
 const comp = async (id) => selectComposition({ serveUrl: await getBundle(), id, logLevel: "error", browserExecutable });
 
 const renderScene = async (s) => {
-  if (isCached(s)) return console.log(`${s.id} cached`);
+  if (isCached(s)) {
+    // the newest of a scene's renders is the one its spec asks for now (a recording's cards pick it by that)
+    const now = new Date();
+    try { utimesSync(cached(s), now, now); } catch { /* read-only: fine */ }
+    return console.log(`${s.id} cached`);
+  }
   const t = Date.now();
   mkdirSync(SCENES_DIR, { recursive: true });
   for (const f of readdirSync(SCENES_DIR)) if (f.startsWith(`${s.id}.`)) rmSync(path.join(SCENES_DIR, f)); // drop stale versions
   await renderMedia({
     // frames captured as PNG (JPEG blurred text edges) and kept near-lossless: the only real encode is the final one
     composition: await comp(s.id), serveUrl: await getBundle(), codec: "h264", crf: 8, imageFormat: "png",
-    pixelFormat: "yuv420p", muted: true, concurrency, logLevel: "error", outputLocation: cached(s), browserExecutable,
+    pixelFormat: "yuv420p", muted: true, concurrency, logLevel: "error", outputLocation: cached(s), browserExecutable, envVariables: sceneEnv(s),
   });
   console.log(`${s.id} rendered ${s.frames}f in ${((Date.now() - t) / 1000).toFixed(1)}s`);
 };
+
 
 // Runs of frames that are just background (luma range < 8) longer than `min` frames.
 const emptyRuns = (file, min = 20) => {
@@ -164,7 +186,7 @@ const deadAir = () => {
 // line, closer) takes its type from house's problemText / headText (FocusText) or problemAt / headAt, never from
 // HEAD, brand.font or a font name of its own. Product screens may keep the site's type: big numbers and titles
 // inside a mockup carry `/* ui */` on their line. `build` refuses while any is left.
-const KIT_FILES = new Set(["house.tsx", "look.tsx", "cine.tsx", "motion.ts", "fx.tsx", "ui.tsx", "appkit.tsx", "tour.tsx", "fonts.ts", "fonts.gen.ts", "spec.ts", "exit.tsx", "scenes.tsx"]);
+const KIT_FILES = new Set(["house.tsx", "look.tsx", "cine.tsx", "motion.ts", "fx.tsx", "ui.tsx", "appkit.tsx", "tour.tsx", "fonts.ts", "fonts.gen.ts", "spec.ts", "exit.tsx", "scenes.tsx", "drawn.tsx", "logo.tsx"]);
 const headlineType = () => {
   const out = [];
   const walk = (d) => {
@@ -210,6 +232,9 @@ const cameraOrigin = () => {
   return out;
 };
 
+// The opening and closing screens are the product's, never Clapper's, never "Try it in <host>" (CARDS.md)
+const cardsLines = () => cardProblems(spec, readProduct(ROOT));
+
 const voiceStatus = () => {
   let start = 0;
   console.log("id   start  frames  status    cache  VO(words/budget)  name");
@@ -226,6 +251,7 @@ const voiceStatus = () => {
   for (const l of layoutProblems()) console.log(`LAYOUT ${l}`);
   for (const l of headlineType()) console.log(`HEADLINE TYPE ${l}`);
   for (const l of cameraOrigin()) console.log(`CAMERA ${l}`);
+  for (const l of cardsLines()) console.log(`CARDS ${l}`);
   printHardCoded();
 };
 
@@ -252,6 +278,7 @@ const readStatus = () => {
   console.log(`total ${total}f = ${(total / fps).toFixed(3)}s`);
   for (const l of long) console.log(`TOO MUCH TO READ ${l}`);
   for (const l of cameraOrigin()) console.log(`CAMERA ${l}`);
+  for (const l of cardsLines()) console.log(`CARDS ${l}`);
   printHardCoded();
 };
 
@@ -265,7 +292,61 @@ const hardCoded = () => {
     return [`text check skipped: ${String(e.message).split("\n")[0]}`];
   }
 };
-const printHardCoded = () => { for (const ln of hardCoded()) console.log(ln); };
+// What the editor can't read yet (never refuses a build): a scene that lists none of its motion, and entries no
+// element is marked with.
+const motionTodo = () => {
+  const out = [];
+  if (typeof momentsOf !== "function") return out; // the free kit has no editor, so no motion tables to check
+  return out;
+};
+// What the editor's panel will show for each scene: its elements by type, how each animates (a kit animation it
+// can swap, the scene's own, or none), groups, camera and keyframes, and the lines still to fix. `kit editor` prints
+// it as JSON (read after a run); `kit check` prints a line a scene, so the review covers it.
+const editorReport = () => {
+  if (typeof momentsOf !== "function") return null;
+  const scenes = [];
+  for (const comp of new Set(spec.scenes.map((s) => String(s.component)))) {
+    const file = path.join(ROOT, "src", "scenes", `${comp}.tsx`);
+    if (!/^[A-Za-z0-9_-]{1,40}$/.test(comp) || !existsSync(file)) continue;
+    const { motion } = momentsOf(readFileSync(file, "utf8"), `scenes/${comp}.tsx`, { ties: true });
+    const marked = new Set(Object.values(motion.els));
+    const animOf = (e) => e.values?.anim?.made ?? e.anim;
+    const kinds = {};
+    for (const e of motion.entries) kinds[e.kind ?? "other"] = (kinds[e.kind ?? "other"] ?? 0) + 1;
+    scenes.push({
+      component: comp,
+      elements: motion.entries.length,
+      kinds,
+      played: motion.entries.filter((e) => e.played && animOf(e) !== "none").length,
+      none: motion.entries.filter((e) => animOf(e) === "none").length,
+      own: motion.entries.filter((e) => !e.played && animOf(e) !== "none").map((e) => `${e.key}:${animOf(e) ?? "?"}`),
+      groups: [...new Set(motion.entries.map((e) => e.group).filter(Boolean))],
+      unmarked: motion.entries.filter((e) => !marked.has(e.key)).map((e) => e.key),
+      camera: motion.lists.some((l) => l.kind === "camera"),
+      keys: motion.lists.filter((l) => l.kind === "keys").length,
+    });
+  }
+  let issues = [];
+  try { issues = motionTodo(); } catch (e) { issues = [`motion check skipped: ${String(e.message).split("\n")[0]}`]; }
+  return { scenes, issues };
+};
+const editor = () => console.log(JSON.stringify(editorReport()));
+const printEditor = () => {
+  const rep = editorReport();
+  if (!rep) return 0;
+  for (const s of rep.scenes) {
+    const kinds = Object.entries(s.kinds).map(([k, n]) => `${n} ${k}`).join(", ");
+    console.log(`EDITOR ${s.component}: ${s.elements} elements (${kinds || "none listed"}); ${s.played} kit-animated, ${s.own.length} own${s.own.length ? ` (${s.own.join(", ")})` : ""}, ${s.none} still${s.groups.length ? `; groups ${s.groups.join(", ")}` : ""}${s.camera ? "; camera" : ""}${s.keys ? `; ${s.keys} keyframe lists` : ""}`);
+  }
+  console.log(rep.issues.length
+    ? `EDITOR: ${rep.issues.length} line(s) above the editor can't read yet (MOTION / CAMERA / KEYFRAMES): fix them with the rest`
+    : "EDITOR: every listed element can be changed in the editor");
+  return rep.issues.length;
+};
+const printHardCoded = () => {
+  for (const ln of hardCoded()) console.log(ln);
+  try { for (const ln of motionTodo()) console.log(ln); } catch (e) { console.log(`motion check skipped: ${String(e.message).split("\n")[0]}`); }
+};
 
 const still = async () => {
   if (args.length < 2 || args.length % 2) throw new Error("usage: still <sceneId> <frame> [<sceneId> <frame> ...]");
@@ -274,7 +355,7 @@ const still = async () => {
   for (let i = 0; i < args.length; i += 2) {
     const s = find(args[i]), frame = Math.min(Number(args[i + 1]), s.frames - 1);
     const output = path.join(OUT, "stills", `${s.id}-${frame}.jpg`);
-    await renderStill({ composition: await comp(s.id), serveUrl: await getBundle(), frame, scale, imageFormat: "jpeg", jpegQuality: 70, output, logLevel: "error", browserExecutable });
+    await renderStill({ composition: await comp(s.id), serveUrl: await getBundle(), frame, scale, imageFormat: "jpeg", jpegQuality: 70, output, logLevel: "error", browserExecutable, envVariables: sceneEnv(s) });
     console.log(output);
   }
 };
@@ -294,33 +375,80 @@ const scene = async () => {
 const audit = async () => {
   const dir = path.join(OUT, "audit"); mkdirSync(dir, { recursive: true });
   const sheetDir = path.join(OUT, "stills"); mkdirSync(sheetDir, { recursive: true });
-  const all = [];
-  for (const s of spec.scenes) {
+  // the scenes to measure render side by side (AUDIT_PARALLEL at once, each with its share of the CPUs): one
+  // bundle, one browser, several tabs; the measures are the same as one by one
+  const all = new Array(spec.scenes.length);
+  const lanes = Math.max(1, Math.min(Number(process.env.AUDIT_PARALLEL) || 1, spec.scenes.length));
+  const each = Math.max(1, Math.floor(concurrency / lanes));
+  if (lanes > 1) await getBundle();
+  let next = 0;
+  // each lane keeps one browser for all its scenes and passes (a browser launched per render is most of the cost)
+  const lane = async () => {
+    let browser = null;
+    try { for (let i = next++; i < spec.scenes.length; i = next++) all[i] = await measure(spec.scenes[i], () => (browser ??= openBrowser("chrome", { browserExecutable, logLevel: "error" }))); }
+    finally { if (browser) await (await browser).close({ silent: true }).catch(() => {}); }
+  };
+  let allComps = null;
+  const measure = async (s, browserOf) => {
     const key = path.join(dir, `${s.id}.${sceneHash(s)}.json`);
-    const shots = [0.3, 0.62, 0.92].map((k) => Math.round((s.frames * k) / STEP) * STEP).filter((f) => f < s.frames);
-    if (!existsSync(key) || shots.some((f) => !existsSync(path.join(sheetDir, `sheet-${s.id}-${f}.jpg`)))) {
+    const shots = [0.3, 0.62, 0.92].map((k) => Math.round((s.frames * k) / COARSE) * COARSE).filter((f) => f < s.frames);
+    // CHECK_FAST=1 (a re-check made by a script): the measures only, no pictures (the sheet is for a person reviewing)
+    const pictures = process.env.CHECK_FAST !== "1";
+    if (!existsSync(key) || (pictures && shots.some((f) => !existsSync(path.join(sheetDir, `sheet-${s.id}-${f}.jpg`))))) {
       const samples = [];
-      await renderFrames({
-        composition: await comp(s.id), serveUrl: await getBundle(), inputProps: {}, imageFormat: "jpeg", jpegQuality: 75, scale: 0.4,
-        outputDir: null, everyNthFrame: STEP, concurrency, muted: true, logLevel: "error", browserExecutable, envVariables: { LF_AUDIT: "1" },
+      // smart sampling (audit.mjs): every COARSE-th frame first, then every STEP-th wherever something measured
+      // changed between two of them, every COUNT_STEP-th through a count, and the last frame; the judge times
+      // every hold from the frames themselves, so still stretches measured sparsely judge the same
+      const puppeteerInstance = await browserOf();
+      // every scene's composition from one load of the bundle (a page load per scene is most of the time)
+      allComps ??= getCompositions(await getBundle(), { logLevel: "error", browserExecutable, puppeteerInstance });
+      const composition = (await allComps).find((c) => c.id === s.id) ?? await selectComposition({ serveUrl: await getBundle(), id: s.id, logLevel: "error", browserExecutable, puppeteerInstance });
+      const pass = async (frameRange, everyNthFrame) => renderFrames({
+        composition, serveUrl: await getBundle(), puppeteerInstance, inputProps: {}, ...(pictures ? { imageFormat: "jpeg", jpegQuality: 75 } : { imageFormat: "none" }), scale: 0.4,
+        outputDir: null, everyNthFrame, frameRange, concurrency: lanes > 1 ? Math.min(each, Number(process.env.AUDIT_TABS) || each) : concurrency, muted: true, logLevel: "error", browserExecutable, envVariables: { LF_AUDIT: "1", LF_AUDIT_FULL_EVERY: process.env.AUDIT_EVERY ? "1" : String(FULL_EVERY) },
         onStart: () => {}, onFrameUpdate: () => {},
-        onFrameBuffer: (buf, f) => { if (shots.includes(f)) writeFileSync(path.join(sheetDir, `sheet-${s.id}-${f}.jpg`), buf); },
+        ...(pictures ? { onFrameBuffer: (buf, f) => { if (shots.includes(f)) writeFileSync(path.join(sheetDir, `sheet-${s.id}-${f}.jpg`), buf); } } : {}),
         onBrowserLog: ({ text }) => { if (text.startsWith("LFAUDIT ")) { try { samples.push(JSON.parse(text.slice(8))); } catch {} } },
       });
+      if (process.env.AUDIT_EVERY) await pass(null, Number(process.env.AUDIT_EVERY)); // the old way (a comparison)
+      else {
+        // every COARSE-th frame counted back from the last, so the settled last frame is one of them
+        await pass([(s.frames - 1) % COARSE, s.frames - 1], COARSE);
+        const sorted = [...new Map(samples.map((m) => [m.f, m])).values()].sort((a, b) => a.f - b.f);
+        for (const p of framePasses(refineFrames(sorted, s.frames))) await pass(p.from === p.to ? p.from : [p.from, p.to], p.every);
+      }
       for (const f of readdirSync(dir)) if (f.startsWith(`${s.id}.`)) rmSync(path.join(dir, f));
       const byFrame = new Map(samples.map((m) => [m.f, m])); // the last measure of a frame (after fonts)
       writeFileSync(key, JSON.stringify([...byFrame.values()].sort((a, b) => a.f - b.f)));
     }
-    all.push({ id: s.id, frames: s.frames, samples: JSON.parse(readFileSync(key, "utf8")), shots });
-  }
+    return { id: s.id, frames: s.frames, samples: JSON.parse(readFileSync(key, "utf8")), shots };
+  };
+  await Promise.all(Array.from({ length: lanes }, lane));
   return { ...judge(all, fps), shots: all.flatMap((s) => s.shots.map((f) => [s.id, f])) };
 };
 
 // Everything that can be wrong, found in one pass and before any scene is rendered, so all of it is fixed together.
+// The sound plan (audio.json) names this video's scenes: one written for other scenes (the kit's example, an old
+// story) plays its tension, lift and sounds nowhere, so the music has no shape.
+const soundPlan = () => {
+  const f = path.join(ROOT, "audio.json");
+  if (!existsSync(f)) return [];
+  let cfg;
+  try { cfg = JSON.parse(readFileSync(f, "utf8")); } catch { return ["audio.json isn't JSON: write it again"]; }
+  const ids = new Set(spec.scenes.map((x) => x.id));
+  const named = [...["tension", "groove", "dip"].flatMap((k) => (Array.isArray(cfg[k]) ? cfg[k] : [])), ...["riser_into", "lift", "resolve"].map((k) => cfg[k]).filter(Boolean),
+    ...(Array.isArray(cfg.events) ? cfg.events.map((e) => e?.scene) : [])];
+  const unknown = [...new Set(named.filter((x) => !ids.has(x)).map(String))];
+  return unknown.length ? [`audio.json names scenes this video doesn't have: ${unknown.join(", ")}. Write it for this video's scenes (${[...ids].join(", ")}): tension, the lift, groove, the resolve and any sounds`] : [];
+};
+
 const check = async () => {
   status();
   const { problems, notes, shots } = await audit();
+  for (const l of soundPlan()) problems.push(`SOUND PLAN ${l}`);
   for (const l of [...problems, ...notes]) console.log(l);
+  problems.push(...cardsLines()); // printed by status above; never "ok" while a card is someone else's
+  const editorTodo = printEditor(); // the review covers what the editor's panel will read
   const files = shots.map(([id, f]) => path.join(OUT, "stills", `sheet-${id}-${f}.jpg`)).filter(existsSync);
   if (files.length) {
     const sheet = path.join(OUT, "stills", "sheet.jpg"), w = 480, h = Math.round((480 * spec.meta.height) / spec.meta.width / 2) * 2;
@@ -331,34 +459,74 @@ const check = async () => {
     execFileSync("ffmpeg", ["-y", "-v", "error", ...ins, "-filter_complex", graph, "-map", "[o]", "-frames:v", "1", sheet]);
     console.log(`${sheet} (3 a row): ${shots.map(([id, f]) => `${id} ${f}`).join(", ")}`);
   }
-  await seams();
-  console.log(problems.length ? `check: ${problems.length} to fix. Fix them all (and what the sheet shows), then check once more` : "check: ok, build next");
+  // CHECK_FAST=1 (a re-check made by a script): the measures only; the seams and the sheet's review are for a
+  // person reviewing, made once after
+  if (process.env.CHECK_FAST !== "1") {
+    await seams();
+  }
+  // the editor's lines are part of the job: never "ok" while one is left (a new video by the agent)
+  const todo = problems.length + (process.env.MOTION_CHECK === "strict" ? editorTodo : 0);
+  console.log(todo ? `check: ${todo} to fix${editorTodo && process.env.MOTION_CHECK === "strict" ? ` (${editorTodo} of them for the editor: MOTION / CAMERA / KEYFRAMES lines)` : ""}. Fix them all (and what the sheet shows), then check once more` : "check: ok, build next");
 };
 
 const build = async () => {
-  const quiet = deadAir();
+  // a person's change (a cut, or anything from the editor or the change form: LF_CUTS) is their choice: the checks
+  // on pace and style, which may be newer than the video, don't refuse it
+  const theirs = cut || (process.env.LF_CUTS === "1" && process.env.TEXT_CHECK !== "strict");
+  const plan = theirs ? [] : soundPlan();
+  if (plan.length) {
+    for (const l of plan) console.log(`SOUND PLAN ${l}`);
+    console.log("build refused: fix the SOUND PLAN line first");
+    process.exitCode = 1;
+    return;
+  }
+  const quiet = theirs ? [] : deadAir();
   if (quiet.length) {
     for (const q of quiet) console.log(`DEAD AIR ${q}`);
     console.log("build refused: fix every DEAD AIR line first (the voice must carry each scene to its cut)");
     process.exitCode = 1;
     return;
   }
-  const type = headlineType();
+  const type = theirs ? [] : headlineType();
+  const wrongCards = theirs ? [] : cardsLines();
+  if (wrongCards.length) {
+    for (const l of wrongCards) console.log(`CARDS ${l}`);
+    console.log("build refused: the opening and closing screens must be the product's own (CARDS.md): fix every CARDS line first");
+    process.exitCode = 1;
+    return;
+  }
   if (type.length) {
     for (const l of type) console.log(`HEADLINE TYPE ${l}`);
     console.log("build refused: give every headline the video's look first (house problemText / headText, KIT.md)");
     process.exitCode = 1;
     return;
   }
-  const typed = STRICT_TEXT ? hardCoded().filter((l) => l.startsWith("HARD-CODED TEXT")) : [];
+  const typed = STRICT_TEXT && !cut ? hardCoded().filter((l) => l.startsWith("HARD-CODED TEXT")) : [];
   if (typed.length) {
     for (const l of typed) console.log(l);
     console.log("build refused: every word on screen must be editable. Move each HARD-CODED TEXT into the scene's props (or `shared`) in video.json, label it in the scene's `labels`, and read it from props");
     process.exitCode = 1;
     return;
   }
+  // a new video by the agent: everything it animates is in its tables and read from there, so a person can change it
+  // (MOTION_CHECK=strict; a fix to an older video, and a person's edit, are never refused for it)
+  // Asked once: the second build goes ahead with what is left (the video is never held back for the editor)
+  const untold = process.env.MOTION_CHECK === "strict" && !cut ? motionTodo() : [];
+  const asked = path.join(OUT, "motion-asked.txt");
+  if (untold.length && !existsSync(asked)) {
+    for (const l of untold) console.log(l);
+    mkdirSync(OUT, { recursive: true });
+    writeFileSync(asked, untold.join("\n") + "\n");
+    console.log("build refused, once: the editor can't read every element yet. This is part of the job, not optional: fix each line above (KIT.md, Motion table, has a worked example), run `kit check` until it says ok, then build. Your motion stays as it is; only its numbers move into MOTION / CAMERA / keys and the scene reads them from there");
+    process.exitCode = 1;
+    return;
+  }
+  if (untold.length) {
+    for (const l of untold) console.log(`left as it is: ${l}`);
+    writeFileSync(path.join(OUT, "motion-left.txt"), untold.join("\n") + "\n");
+  }
   if (STRICT_TEXT) { // a new video by the agent; a person's edit of an older one is never refused
-    const bad = [...cameraOrigin().map((l) => `CAMERA ${l}`), ...(await audit()).problems];
+    const bad = cut ? [] : [...cameraOrigin().map((l) => `CAMERA ${l}`), ...(await audit()).problems];
     if (bad.length) {
       for (const l of bad) console.log(l);
       console.log("build refused: fix every line above together, then build again");
@@ -366,38 +534,51 @@ const build = async () => {
       return;
     }
   }
-  for (const s of spec.scenes) await renderScene(s); // anything Lambda didn't do
-  const list = path.join(OUT, "concat.txt");
-  writeFileSync(list, spec.scenes.map((s) => `file '${cached(s)}'`).join("\n"));
-  const p = probe(cached(spec.scenes[0])).streams[0];
+  const used = cut ? spec.scenes.filter((s) => cut.some((c) => c.scene === s.id)) : spec.scenes;
+  for (const s of used) await renderScene(s); // anything Lambda didn't do
+  const p = used.length ? probe(cached(used[0])).streams[0] : {}; // a film of blanks only has no scene
   const fullRange = p.pix_fmt === "yuvj420p" || p.color_range === "pc";
   const vf = (fullRange ? "scale=in_range=full:out_range=limited," : "") + "format=yuv420p";
   const mix = ["public/audio/mix.wav", "public/audio/mix.mp3"].find(existsSync);
   const final = path.join(OUT, "final.mp4");
-  execFileSync("ffmpeg", ["-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", list, ...(mix ? ["-i", mix] : []),
-    "-vf", vf, "-c:v", "libx264", "-crf", "14", "-preset", process.env.PRESET || "slow", "-tune", "animation",
+  let inputs, filter, film = "0:v", sound = "1:a";
+  if (!cut) {
+    const list = path.join(OUT, "concat.txt");
+    writeFileSync(list, spec.scenes.map((s) => `file '${cached(s)}'`).join("\n"));
+    inputs = ["-f", "concat", "-safe", "0", "-i", list];
+    filter = ["-vf", vf];
+  }
+  execFileSync("ffmpeg", ["-y", "-v", "error", ...inputs, ...(mix ? ["-i", mix] : []), ...layer,
+    ...filter, "-c:v", "libx264", "-crf", "14", "-preset", process.env.PRESET || "slow", "-tune", "animation",
     "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
-    ...(mix ? ["-map", "0:v", "-map", "1:a", "-c:a", "aac", "-b:a", "192k", "-t", String(total / fps)] : ["-an"]),
+    ...(mix ? ["-map", film, "-map", sound, "-c:a", "aac", "-b:a", "192k", "-t", String(length / fps)] : cut ? ["-map", film, "-an"] : ["-an"]),
     "-movflags", "+faststart", final]);
   const f = probe(final);
   const v = f.streams[0];
   // a blank stretch in the stitched film is a hand-off with nothing on screen: never OK
-  const blank = emptyRuns(final, 3).map((r) => r.split("-").map((n) => (Number(n) / fps).toFixed(2) + "s").join("-"));
-  const ok = Number(v.nb_read_frames) === total && v.pix_fmt === "yuv420p" && !blank.length;
+  const runs = emptyRuns(final, 3);
+  const blank = cut
+    ? runs.map((r) => `blank frames (nothing on screen) at ${r.split("-").map((n) => (Number(n) / fps).toFixed(2) + "s").join("-")}`)
+    : blankReport(runs, spec.scenes, fps);
+  const ok = Number(v.nb_read_frames) === length && v.pix_fmt === "yuv420p" && (cut || !blank.length); // a person may hold or cut to an empty frame
   printHardCoded();
-  console.log(`final ${final}: ${v.nb_read_frames}/${total}f ${v.r_frame_rate} ${v.pix_fmt} ${Number(f.format.duration).toFixed(3)}s audio:${mix ? "yes" : "none"} ${ok ? "OK" : "MISMATCH"}`);
-  if (blank.length) console.log(`blank frames (nothing on screen) at ${blank.join(", ")}: overlap the outgoing and incoming scene so something is always visible, then build again`);
+  console.log(`final ${final}: ${v.nb_read_frames}/${length}f ${v.r_frame_rate} ${v.pix_fmt} ${Number(f.format.duration).toFixed(3)}s audio:${mix ? "yes" : "none"} ${ok ? "OK" : "MISMATCH"}`);
+  if (blank.length) console.log(`${blank.join("\n")}\nthen build again`);
 };
 
 
 // Connected cuts: the last frame of scene N and the first frame of scene N+1 should be identical.
 // Renders both as PNG, diffs them with ffmpeg and prints one line per cut; on a jump it writes
 // out/stills/seam-<a>-<b>.png (last | first | difference) to look at.
+// CHECK_ONLY=s04,s05: a re-check after only these scenes changed (and the scenes after them): the seams of the
+// others are as they were; every scene's measures still count (cached)
+const ONLY = process.env.CHECK_ONLY ? new Set(process.env.CHECK_ONLY.split(",").filter(Boolean)) : null;
 const seams = async () => {
   const scale = Number(process.env.SCALE) || 0.4;
   const dir = path.join(OUT, "stills"); mkdirSync(dir, { recursive: true });
   for (let i = 0; i < spec.scenes.length - 1; i++) {
     const a = spec.scenes[i], b = spec.scenes[i + 1];
+    if (ONLY && !ONLY.has(a.id) && !ONLY.has(b.id)) continue;
     const fa = path.join(dir, `seam-${a.id}-last.png`), fb = path.join(dir, `seam-${b.id}-first.png`);
     await renderStill({ composition: await comp(a.id), serveUrl: await getBundle(), frame: a.frames - 1, scale, imageFormat: "png", output: fa, logLevel: "error", browserExecutable });
     await renderStill({ composition: await comp(b.id), serveUrl: await getBundle(), frame: 0, scale, imageFormat: "png", output: fb, logLevel: "error", browserExecutable });
@@ -425,6 +606,7 @@ const edges = (file) => {
   return Number((out.match(/YAVG=([\d.]+)/) || [])[1] || 0);
 };
 
-const cmds = { status, check, still, scene, seams, build };
-if (!cmds[cmd]) { console.error(`unknown command "${cmd}" (status | check | still | scene | seams | build)`); process.exit(1); }
+
+const cmds = { status, check, still, scene, seams, build, editor };
+if (!cmds[cmd]) { console.error(`unknown command "${cmd}" (status | check | still | scene | seams | build | editor)`); process.exit(1); }
 try { await cmds[cmd](); } catch (e) { console.error(`error: ${e.message.split("\n")[0]}`); process.exit(1); }

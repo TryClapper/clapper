@@ -145,7 +145,7 @@ def public_url(raw: str, resolver: Resolver | None = None) -> str:
         raise NotPublicError("use the site's domain name, not an IP address")
     try:
         addrs = (resolver or resolve)(host)
-    except OSError as e:
+    except (OSError, UnicodeError) as e:  # a name that can't be one isn't asked for
         raise NotPublicError("that site could not be found") from e
     if not addrs or not all(ipaddress.ip_address(a.split("%")[0]).is_global for a in addrs):
         raise NotPublicError("that address is not on the public web")

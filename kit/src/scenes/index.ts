@@ -6,4 +6,9 @@ import { ProblemStack } from "./ProblemStack";
 import { ProductDemo } from "./ProductDemo";
 import { Cta } from "./Cta";
 
-export const registry: Record<string, React.FC<any>> = { Hook, ProblemStack, ProductDemo, Cta };
+export const registry: Record<string, React.FC<any>> = {
+  Hook,
+  ProblemStack,
+  ProductDemo,
+  Cta,
+};

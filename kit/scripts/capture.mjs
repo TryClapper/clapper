@@ -9,7 +9,7 @@
 //   <n>-hero.jpg       the first screen at full resolution
 //   <n>-block<k>.jpg   large UI blocks (wide containers with many children: usually the product mockups)
 //   <n>-logo.png       the site's logo as shown in its header, at 3x (when one is found)
-//   <n>.json           title, headings, colours (most used backgrounds / text), fonts, logo, block texts, and
+//   <n>.json           `status` (the page's HTTP status, null when unknown) and `landed` (where it ended up), title, headings, colours (most used backgrounds / text), fonts, logo, block texts, and
 //                      `type`: the site's type per role (display, heading, subheading, body, nav, button, label,
 //                      mono, productUi), each { family, weight, size (px at 1440 wide), trackingEm, lineHeight,
 //                      color }; `fontFaces` (the families and weights the page loaded); `typeConfident`
@@ -23,6 +23,7 @@ import { lookup } from "node:dns/promises";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { isIP } from "node:net";
 import path from "node:path";
+import { afterRedirects } from "./redirects.mjs";
 
 const argv = process.argv.slice(2);
 let more = 0;
@@ -377,16 +378,27 @@ try {
     try {
       await page.setViewport({ width: W, height: H, deviceScaleFactor: 1 });
       await guard(page);
+      // the status of the page itself (the last main-frame document answer wins, so a redirect's own status
+      // doesn't count); an iframe's answer never does
+      let status = null;
+      const cdp = page._client();
+      const tree = await cdp.send("Page.getFrameTree").catch(() => null);
+      const mainFrame = (tree?.value ?? tree)?.frameTree?.frame?.id;
+      cdp.on("Network.responseReceived", (e) => { if (e.type === "Document" && mainFrame && e.frameId === mainFrame) status = e.response.status; });
+      await cdp.send("Network.enable").catch(() => {});
       await page.goto({ url, timeout: 45000, options: { waitUntil: "networkidle2" } }).catch(() => page.goto({ url, timeout: 45000 }));
-      // scroll through once so lazy content and scroll animations render
-      await page.evaluate(async () => {
-        // instant scrolls: a site with smooth scrolling would still be on its way back up when it's inspected
-        document.documentElement.style.setProperty("scroll-behavior", "auto", "important");
-        for (let y = 0; y < document.documentElement.scrollHeight; y += 600) { scrollTo({ top: y, behavior: "instant" }); await new Promise((r) => setTimeout(r, 120)); }
-        for (let i = 0; i < 20 && scrollY > 0; i++) { scrollTo({ top: 0, behavior: "instant" }); await new Promise((r) => setTimeout(r, 100)); }
-        await new Promise((r) => setTimeout(r, 400));
+      // scroll through once so lazy content and scroll animations render, then read it; a page that sends the
+      // browser on as it loads is read where it lands (scripts/redirects.mjs; `landed` says where)
+      const info = await afterRedirects(async () => {
+        await page.evaluate(async () => {
+          // instant scrolls: a site with smooth scrolling would still be on its way back up when it's inspected
+          document.documentElement.style.setProperty("scroll-behavior", "auto", "important");
+          for (let y = 0; y < document.documentElement.scrollHeight; y += 600) { scrollTo({ top: y, behavior: "instant" }); await new Promise((r) => setTimeout(r, 120)); }
+          for (let i = 0; i < 20 && scrollY > 0; i++) { scrollTo({ top: 0, behavior: "instant" }); await new Promise((r) => setTimeout(r, 100)); }
+          await new Promise((r) => setTimeout(r, 400));
+        });
+        return page.evaluate(inspect);
       });
-      const info = await page.evaluate(inspect);
       const base = path.join(OUT, String(n));
       const full = Math.min(info.height, 6000);
       // the hero first, as the window shows it: a shot beyond the window stretches it for a moment, and a site
@@ -408,7 +420,7 @@ try {
         await page._client().send("Emulation.setDefaultBackgroundColorOverride", { color: { r: 0, g: 0, b: 0, a: 0 } });
         await shot(page, `${base}-logo.png`, { x: Math.max(0, lb.x - pad), y: Math.max(0, lb.y - pad), width: lb.width + 2 * pad, height: lb.height + 2 * pad }, 3, "png");
       }
-      writeFileSync(`${base}.json`, JSON.stringify({ url, ...info }, null, 2));
+      writeFileSync(`${base}.json`, JSON.stringify({ url, status, landed: await page.evaluate(() => location.href), ...info }, null, 2));
       const t = info.type, fmt = (s) => (s ? `${s.family} ${s.weight} ${s.size}px` : "?");
       console.log(`${n} ${url}: "${info.title}" ${info.blocks.length} blocks, bg ${info.backgrounds[0]?.value ?? "?"}, type ${info.typeConfident ? "read" : "NOT read (use the house default)"}: display ${fmt(t.display)} · body ${fmt(t.body)} · ui ${fmt(t.productUi || t.nav)} · mono ${t.mono?.family ?? "-"} -> out/capture/${n}.json`);
     } catch (e) {

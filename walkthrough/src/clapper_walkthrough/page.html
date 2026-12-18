@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Walkthrough</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  *{box-sizing:border-box} body{margin:0;font:15px/1.5 -apple-system,"Segoe UI",system-ui,sans-serif;color:#141a26;background:#f7f8fa}
+  header{padding:14px 28px;border-bottom:1px solid #e3e6ea;background:#fff;display:flex;gap:16px;align-items:baseline}
+  header b{font-size:16px} header span{color:#6b7380}
+  main{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:24px;padding:24px 28px;max-width:1400px}
+  section{background:#fff;border:1px solid #e3e6ea;border-radius:6px;padding:18px 20px;margin-bottom:18px}
+  h2{font-size:14px;text-transform:uppercase;letter-spacing:.06em;color:#6b7380;margin:0 0 12px}
+  .q{border-left:3px solid #2f5bea;padding-left:14px} .q h3{margin:0 0 6px;font-size:18px}
+  button{font:inherit;padding:8px 14px;border-radius:5px;border:1px solid #c8ced6;background:#fff;cursor:pointer;margin:6px 8px 0 0}
+  button.main{background:#2f5bea;color:#fff;border-color:#2f5bea} input{font:inherit;padding:8px 10px;border:1px solid #c8ced6;border-radius:5px;width:100%;margin-top:8px}
+  #live{width:100%;border:1px solid #e3e6ea;border-radius:4px;display:none} .muted{color:#6b7380}
+  .bar{height:6px;background:#e7eaee;border-radius:3px;overflow:hidden;margin:8px 0} .bar i{display:block;height:100%;background:#2f5bea;width:0}
+  ol{padding-left:18px;margin:0} li{margin:4px 0} video{width:100%;border-radius:4px;background:#000}
+  .log div{padding:4px 0;border-bottom:1px solid #f0f2f4} .log small{color:#8a929c;margin-right:8px}
+</style>
+</head>
+<body>
+<header><b>Walkthrough</b><span id="task">Waiting for a run…</span></header>
+<main>
+  <div>
+    <section id="stopped" style="display:none"><div class="q"><h3>This walkthrough stopped</h3>
+      <p id="why">The Claude Code session making it ended before the video was made.</p>
+      <p class="muted">Try again: ask Claude Code</p><p><code id="again"></code></p>
+      <button class="main" id="copy">Copy</button></div></section>
+    <section id="ask" style="display:none"></section>
+    <section id="result" style="display:none"><h2>Your video</h2><video id="video" controls></video>
+      <p><a id="dl" href="#">Download the MP4</a></p></section>
+    <section><h2>The browser window</h2>
+      <p class="muted" id="where">The app opens in a Chromium window on your screen. When you're needed it comes to the front.</p>
+      <img id="live" alt="Live view of the browser window"></section>
+  </div>
+  <div>
+    <section><h2>Progress</h2><div id="stage">-</div><div class="bar"><i id="pct"></i></div><div class="muted" id="left"></div></section>
+    <section><h2>What happened</h2><div class="log" id="log"></div></section>
+    <section><h2>Earlier videos</h2><ol id="earlier"></ol></section>
+  </div>
+</main>
+<script>
+const STAGES = ["opening", "login", "explore", "take", "voice", "film", "done"];
+let shown = "", current = "";
+async function answer(id, value, extra) {
+  await fetch("/answer", {method: "POST", headers: {"content-type": "application/json"},
+    body: JSON.stringify(Object.assign({id, value, run: current}, extra || {}))});
+  tick();
+}
+function esc(s) { const d = document.createElement("div"); d.textContent = s == null ? "" : String(s); return d.innerHTML; }
+function renderAsk(q) {
+  const box = document.getElementById("ask");
+  if (!q) { box.style.display = "none"; shown = ""; return; }
+  if (shown === q.id) return;
+  shown = q.id; box.style.display = "block";
+  const title = (q.data && q.data.title) || {login_needed: "Log in to continue", code_needed: "Your code or sign-in link",
+    risky_action: "Press this button?", stuck: "The agent needs you", setup_missing: "Something is missing"}[q.kind] || "";
+  let html = `<div class="q"><h3>${esc(title)}</h3><p>${esc(q.text)}</p>`;
+  for (const o of q.options || []) {
+    if (o.value === "text") html += `<input id="t" placeholder="Tell the agent where it is or what to do"><button data-v="text">${esc(o.label)}</button>`;
+    else html += `<button class="${o.value === "press" || o.value === "done" ? "main" : ""}" data-v="${esc(o.value)}">${esc(o.label)}</button>`;
+  }
+  if (q.kind === "login_needed" || q.kind === "code_needed")
+    html += `<input id="link" placeholder="Got a sign-in link by email? Paste it here"><button data-v="link">Open the link</button>`;
+  box.innerHTML = html + "</div>";
+  box.querySelectorAll("button").forEach((b) => b.onclick = () => {
+    const v = b.dataset.v;
+    if (v === "text") answer(q.id, "text", {text: document.getElementById("t").value});
+    else if (v === "link") answer(q.id, "link", {link: document.getElementById("link").value});
+    else answer(q.id, v);
+  });
+}
+async function tick() {
+  const r = await fetch("/state"); if (!r.ok) return;
+  const s = await r.json();
+  const earlier = document.getElementById("earlier");
+  earlier.innerHTML = (s.earlier || []).map((e) => `<li><a href="${e.path}">${esc(e.name)}</a></li>`).join("") || "<li class='muted'>None yet.</li>";
+  if (!s.run) return;
+  current = s.run.name;
+  document.getElementById("task").textContent = `${s.run.task} · ${s.run.url}`;
+  const ev = s.events || [];
+  const failed = ev.filter((e) => e.kind === "failed").pop();
+  const stop = document.getElementById("stopped");
+  if (s.run.stopped || failed) {
+    stop.style.display = "block";
+    if (failed) document.getElementById("why").textContent = failed.text;
+    document.getElementById("again").textContent = s.run.again;
+    document.getElementById("copy").onclick = () => navigator.clipboard.writeText(s.run.again);
+  } else stop.style.display = "none";
+  const open = ev.filter((e) => e.id && !e.settled);
+  renderAsk(s.run.stopped ? null : open[open.length - 1]);
+  const live = document.getElementById("live");
+  if (open.length && !s.run.stopped) { live.style.display = "block"; live.src = "/live.jpg?t=" + Date.now(); } else live.style.display = "none";
+  const prog = ev.filter((e) => e.kind === "progress").pop();
+  const stage = s.run.stage;
+  const fin = ev.filter((e) => e.kind === "done" || e.kind === "failed").pop();
+  document.getElementById("stage").textContent = fin ? fin.text : prog ? prog.text : stage;
+  document.getElementById("pct").style.width = Math.round(100 * Math.max(0, STAGES.indexOf(stage)) / (STAGES.length - 1)) + "%";
+  const left = prog && prog.data && prog.data.left_s;
+  document.getElementById("left").textContent = stage === "done" ? "Done." : (s.run.stopped || failed) ? "Stopped." : left ? `About ${left < 90 ? left + " s" : Math.round(left / 60) + " min"} left` : "";
+  document.getElementById("log").innerHTML = ev.slice(-30).reverse().map((e) =>
+    `<div><small>${esc(e.kind)}</small>${esc(e.text)}${e.settled ? ` <span class='muted'>(${e.settled.closed ? "done" : "answered"})</span>` : ""}</div>`).join("");
+  if (s.run.video) {
+    const name = s.run.name;
+    document.getElementById("result").style.display = "block";
+    const v = document.getElementById("video");
+    if (!v.src) v.src = `/file/${name}/video.mp4`;
+    document.getElementById("dl").href = `/file/${name}/video.mp4?download=1`;
+  }
+}
+tick(); setInterval(tick, 1000);
+</script>
+</body>
+</html>

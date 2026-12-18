@@ -3,7 +3,7 @@
 # then this package, into oss/app/server/.venv.
 [project]
 name = "clapper-local"
-version = "0.2.0"
+version = "0.3.0"
 description = "Clapper Open Source: the local server that makes launch videos on your own computer with your own Claude key."
 license = "AGPL-3.0-only"
 requires-python = ">=3.13"
@@ -20,6 +20,9 @@ dependencies = [
   # the kit's scripts/audio.py (music and sound effects) needs numpy; the agent runs it with this
   # environment's python3
   "numpy>=2.0",
+  # walkthroughs: the engine (MIT) and the walkthrough's own app, both from this repo (start.mjs installs them)
+  "clapper-walkthrough-core",
+  "clapper-walkthrough",
 ]
 
 [project.scripts]

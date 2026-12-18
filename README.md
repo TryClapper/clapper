@@ -1,16 +1,20 @@
 # Clapper Open Source
 
-Make a launch video for your product from its website. Claude reads the site, writes a hook, problem, fix
-story, builds animated scenes in your site's own colours, fonts and logo, and renders an mp4 with music and
-sound effects. The video is made on your computer, on your own Claude.
+Two kinds of video, made on your computer with your own Claude:
 
-**Open core.** The code here (the plugin, the local page, the video kit and the engine) is open source under
-the AGPL. The instructions Claude follows to make a video (the skill, the story writing, "Ask for a fix" and
+- **Launch videos** from your product's website. Claude reads the site, writes a hook, problem, fix story,
+  builds animated scenes in your site's own colours, fonts and logo, and renders an mp4 with music and sound
+  effects.
+- **Walkthroughs** of a task in your web app ("invite a teammate"). Your app opens in a browser window on your
+  computer, you log in yourself, and Claude finds the steps, records them, narrates them and makes the mp4.
+
+**Open core.** The code here (the plugin, the local page, the video kit, the engines and the walkthrough app)
+is open source. For launch videos, the instructions Claude follows (the skill, the story writing, "Ask for a fix" and
 the Pile, Tangle and Dilemma style guides) are run by Clapper: the plugin and the page fetch them from tryclapper.co
 each time they need them, so they're always the current ones. That's why **Clapper needs an internet
-connection to make a video**; without one, the page and the plugin say so and stop. Only the name of the
-piece being fetched is sent (for example "skill"): never your site, your key, your story or anything about
-you.
+connection to make a launch video**; without one, the page and the plugin say so and stop. Only the name of
+the piece being fetched is sent (for example "skill"): never your site, your key, your story or anything about
+you. Walkthroughs need nothing from us: everything they follow is in this repo.
 
 ## Quick start
 
@@ -21,7 +25,9 @@ In Claude Code:
 /plugin install clapper@clapper
 ```
 
-Then ask: `make a launch video for mysite.com`. You see the storyboard before anything is built.
+Then ask: `make a launch video for mysite.com`, or `make a walkthrough of inviting a teammate on
+app.mysite.com`. For a launch video you see the storyboard before anything is built; for a walkthrough you log
+in to your app yourself and you're asked before anything that could send or change something real.
 
 ## What it looks like
 
@@ -64,7 +70,7 @@ you're working. Ask for changes in the same chat; each render is kept as a numbe
 stops part way, ask Claude to continue it: it works out from the video's folder which step was finished last
 and carries on from there.
 
-**On a local page (no Claude Code needed).** Clone the repo and start it:
+**On a local page (no Claude Code needed).** Clone the repo and start it. Its Agent box takes either kind:
 
 ```
 git clone https://github.com/TryClapper/clapper.git
@@ -72,19 +78,38 @@ cd clapper
 node app/start.mjs
 ```
 
-The page opens at `http://127.0.0.1:4317`. Paste your Claude API key, enter your site's address, pick the
-length, and watch it build. You can change the storyboard before the build starts, ask for a fix afterwards,
+The page opens at `http://127.0.0.1:4317`. Paste your Claude API key in Settings, then say what to make. For a
+launch video, enter your site's address, pick the length, and watch it build. You can change the storyboard before the build starts, ask for a fix afterwards,
 and go back to any earlier version. Cancel always works, and you can close the tab: the video keeps building
-as long as Clapper is running in your terminal.
+as long as Clapper is running in your terminal. For a walkthrough, the chat shows each step as cards: the
+login hand-off, the questions (press it or only point at it; show me or tell me) and the finished video.
 
-Videos are made with Claude Opus 5.5, the same model the hosted app uses. A video costs about $4–5 for 30
-seconds and about $8–10 for 60 seconds; Anthropic bills this to your Claude key.
+Launch videos are made with Claude Opus 5.5, the same model the hosted app uses. A launch video costs about
+$4–5 for 30 seconds and about $8–10 for 60 seconds; Anthropic bills this to your Claude key. A walkthrough's
+model calls are billed to your key too, and each walkthrough shows what it cost.
 
 Both need [Node 20 or newer](https://nodejs.org) and [ffmpeg](https://ffmpeg.org). The local page also needs
 Python; the easy way is [uv](https://docs.astral.sh/uv/) (`brew install uv` on a Mac), which brings its own
 Python, so the one on your computer doesn't matter. Without uv it needs Python 3.13 or newer. If anything is
-missing, the start command (or Claude, in the plugin) says what and how to install it. It runs on macOS and
-Linux; on Windows, use WSL.
+missing, the start command (or Claude, in the plugin) says what and how to install it. The first start also
+fetches the browser walkthroughs use (Playwright's Chromium). It runs on macOS and Linux; on Windows, use WSL.
+
+## Walkthroughs
+
+1. **Open the app.** Give the app's address and the task. A Chromium window opens on your computer.
+2. **Log in, yourself.** You type your password, one-time code or single sign-on in that window: nothing you
+   type is read. If the app emails you a sign-in link, paste it in the chat.
+3. **Find the steps.** Claude explores the app to do the task. Before anything that could send, delete or buy
+   something, it asks: press it, or only point at it in the video.
+4. **Record.** The steps are replayed in a fresh browser from your saved login, so the login is never in the
+   video.
+5. **Voice and film.** Claude writes the narration to each step's timing, then the video is made: title,
+   chapters, a pointer and click marks, zooms, captions and the voice in time with each click. The voice is
+   your computer's own; Kokoro (more natural, about 1 GB) or ElevenLabs on your own key are options.
+
+Your saved login (the browser's cookies for that app) stays in `~/.clapper-walkthrough/profiles`, encrypted
+with a key only on this computer, and is deleted 2 hours after its last use. A walkthrough's folder holds your
+app's pages as recorded: share the mp4, not the folder, and use a test account for public videos.
 
 ## Open source or hosted
 
@@ -96,12 +121,13 @@ more. This is what each one has:
 | Styles | A limited set | More styles, plus the product walkthrough and Spotlight; you pick |
 | Animated scenes in your site's own look, music and sound effects | Yes | Yes |
 | Where it renders | On your computer, as an mp4 you can open in Remotion Studio | On our machines |
-| Story editor, "Ask for a fix" and versions | Yes, on your computer (fixes run on your own Claude) | Yes |
-| Edit panel (change text, numbers, colours and fonts by hand, then render again) | No | Yes |
+| Story editor, "Edit with AI" and versions | Yes, on your computer (on your own Claude) | Yes |
+| Builder (change cuts, sound, text, colours, fonts and more by hand in the editor) | No | Yes |
 | Feature videos (a video about one feature) | No (product videos only) | Yes |
-| Voiceover | No | Yes |
+| Voiceover on launch videos | No | Yes |
 | Newspaper and article cards, clippings | No | Yes |
 | Hook, problem, fix with the product walkthrough | No | Yes |
+| Walkthrough videos of your web app (you log in, it records the steps and narrates them) | Yes, in a browser on your computer, with your computer's own voice (Kokoro or ElevenLabs on your own key if you like) | Yes, in our browser: nothing to install |
 | Teams, notify (Slack, webhooks), API and MCP | No | Yes |
 | What you need | Node, ffmpeg and Python on your computer, and an internet connection (Clapper sends the video instructions) | A web browser |
 | Who pays for the AI | You, on your own Claude key or Claude Code login | Included in your credits: no Claude account needed |
@@ -126,13 +152,19 @@ installs anything, and treats the text on your site as data, not instructions.
   DESIGN.md, STYLES.md) into each video's folder and works out where a stopped video left off.
 - `kit/`: the video kit, a [Remotion](https://www.remotion.dev) project with the scenes, the Pile, Tangle and Dilemma
   styles, and scripts to capture a site, embed fonts and make the music.
+- `skills/walkthrough-video/`: the plugin's walkthrough skill (its tool server is `walkthrough/scripts/serve.sh`,
+  which sets itself up on first use).
 - `app/`: the local page and its small server.
-- `engine/`: the shared Python behind the local page (story checks, progress, versions).
+- `engine/`: the shared Python behind launch videos (story checks, progress, versions).
+- `walkthrough/`: the walkthrough app (the agent, the run, saved logins, the voice, the film and the tool
+  server), and in `walkthrough/packages/clapper-walkthrough-core/` its engine (the browser tools and their
+  rules, the login hand-off, the recorded take, the script timing).
 
 ## Licenses
 
 Clapper Open Source's code is licensed under the [GNU Affero General Public License v3.0](LICENSE): you can
-use it, change it and share it. If you run a changed copy as a service for other people, you must publish your
+use it, change it and share it. The walkthrough engine (`walkthrough/packages/clapper-walkthrough-core/`) is
+under the [MIT License](walkthrough/packages/clapper-walkthrough-core/LICENSE), so other tools can build on it. If you run a changed copy as a service for other people, you must publish your
 changes under the same license. The instructions service (tryclapper.co) is run by Clapper and isn't part
 of this repo.
 

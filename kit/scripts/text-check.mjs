@@ -19,7 +19,9 @@ import path from "node:path";
 
 const SKIP_LIB = new Set(["fonts.gen"]); // generated, holds font data only
 const SKIP_ATTR = new Set(["style", "className", "key", "id", "src", "href", "fill", "stroke", "d", "viewBox", "points", "transform",
-  "icon", "kind", "tone", "variant", "color", "colour", "bg", "font", "fontFamily", "align", "dir", "type", "role", "as", "ref", "xmlns"]);
+  "icon", "kind", "tone", "variant", "color", "colour", "bg", "font", "fontFamily", "align", "dir", "type", "role", "as", "ref", "xmlns",
+  // which motion-table entry an element is (lib/motionTable.ts): a name for the editor, never shown
+  "data-motion"]);
 const SKIP_KEYS = new Set([...SKIP_ATTR, "background", "border", "boxShadow", "fontWeight", "letterSpacing", "lineHeight", "width", "height",
   "padding", "margin", "display", "position", "justifyContent", "alignItems", "gap", "opacity", "radius", "borderRadius", "filter",
   "transformOrigin", "textAlign", "overflow", "fontSize", "accent", "ink", "line", "mono", "ui", "sans", "serif", "file", "image", "img",
@@ -106,6 +108,9 @@ const constants = (ast) => {
   const out = new Map();
   walk(ast, (n) => {
     if (n.type !== "VariableDeclarator" || n.id.type !== "Identifier" || !n.init) return;
+    // a scene's motion table names its animations and settings (`anim: "typeOut"`); the words it shows come from
+    // props (`words: "shared.priya.answer"` names where)
+    if (n.id.name === "MOTION") return;
     const found = [];
     wordsIn(n.init, found, n.id.name);
     if (found.length) out.set(n.id.name, found);
@@ -147,7 +152,7 @@ const libImports = (ast) => {
 
 /** Text typed straight into JSX in one file: JSX text, strings shown in JSX (also either branch of a condition),
  * readable prop values, "…".split(), prop defaults. */
-const inlineText = (ast) => {
+export const inlineText = (ast) => {
   const out = [];
   walk(ast, (n, anc, key) => {
     const parent = anc[anc.length - 1];
@@ -196,7 +201,10 @@ const inlineText = (ast) => {
         out.push({ node: n, kind: "attr", hint: name });
       return;
     }
-    if (parent?.type === "MemberExpression" && key === "object" && parent.property?.name === "split" && isWords(v))
+    // "a b c".split(" ") is words a scene shows one by one; but into `new Set(...)` it is a list to look words up in
+    // (a list of joining words a check leaves out), never on screen
+    const lookup = anc.at(-3)?.type === "NewExpression" && anc.at(-3)?.callee?.name === "Set";
+    if (parent?.type === "MemberExpression" && key === "object" && parent.property?.name === "split" && isWords(v) && !lookup)
       out.push({ node: n, kind: template ? "template" : "string", hint: "words" });
     if (parent?.type === "AssignmentPattern" && key === "right" && isWords(v)) {
       const name = parent.left?.type === "Identifier" ? parent.left.name : "default";

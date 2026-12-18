@@ -14,6 +14,7 @@ import subprocess
 from itertools import pairwise
 from pathlib import Path
 
+from launchframe_providers import plain_env
 from launchframe_video.pace import MAX_SPEED
 
 PAUSE_DB = -35
@@ -25,7 +26,7 @@ def pauses(path: Path) -> list[tuple[float, float]]:
     find = f"silencedetect=noise={PAUSE_DB}dB:d={PAUSE_MIN_S}"
     err = subprocess.run(  # noqa: S603  (fixed arguments, no shell)
         ["ffmpeg", "-hide_banner", "-i", str(path), "-af", find, "-f", "null", "-"],  # noqa: S607
-        capture_output=True, text=True, check=False,
+        capture_output=True, text=True, check=False, env=plain_env.plain(),
     ).stderr  # fmt: skip
     starts = [float(x) for x in re.findall(r"silence_start: ([\d.]+)", err)]
     ends = [float(x) for x in re.findall(r"silence_end: ([\d.]+)", err)]
@@ -80,7 +81,7 @@ def fit(src: Path, dst: Path, target: float, total: float) -> tuple[float, float
     subprocess.run(  # noqa: S603  (fixed arguments, no shell)
         ["ffmpeg", "-y", "-loglevel", "error", "-i", str(src), "-filter_complex", graph,  # noqa: S607
          "-map", "[out]", "-c:a", "libmp3lame", "-q:a", "2", str(dst)],
-        check=True,
+        check=True, env=plain_env.plain(),
     )  # fmt: skip
     new = sum((b - a) / s for (a, b), s in zip(pieces, speeds, strict=True))
     return max(speeds), new

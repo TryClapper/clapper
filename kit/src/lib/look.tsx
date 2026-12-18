@@ -24,7 +24,7 @@ export const lookFor = (components: string[], override?: string): Look => {
   return pick(table.fallback);
 };
 
-export const LOOK: Look = lookFor((spec.scenes ?? []).map((s) => s.component), brand.headLook);
+export let LOOK: Look = lookFor((spec.scenes ?? []).map((s) => s.component), brand.headLook);
 
 const RED = "#E5484D";
 const MARKER = "#FFD54A";

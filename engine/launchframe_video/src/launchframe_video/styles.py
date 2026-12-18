@@ -11,6 +11,8 @@ styles; keep the two in step.
 
 from __future__ import annotations
 
+import hashlib
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from typing import Final
 
@@ -177,7 +179,7 @@ AUTO_PICK: Final = "Auto"
 """the picker's option for ``auto``"""
 AUTO_BLURB: Final = (
     "Grabs attention with the pain your product removes, shows the fix, ends on your logo. "
-    "We pick which problem style shows your product best."
+    "We pick the style that tells your product's story best."
 )
 
 TAGS: Final = {
@@ -188,6 +190,13 @@ TAGS: Final = {
 }
 """Two words about each style, beside its name in the picker."""
 
+
+
+
+
+def known(style: str | None) -> bool:
+    """A style a story can be in: a launch style or Auto."""
+    return style in CHOICES
 
 
 def min_seconds(style: str | None) -> int:
@@ -240,7 +249,24 @@ def structure_line(style: str | None) -> str:
     return " → ".join(p.label + ("" if p.required else " (optional)") for p in parts_for(style))
 
 
-def writer_brief(style: str, length: str, kind: str = "product") -> str:
+NOT_FOR: Final[dict[str, str]] = {
+    "pile": "a product whose pain is one thing going wrong, a choice, a daily routine or a patchwork of old"
+    " tools, rather than several separate failures that each cost something",
+    "tangle": "a product that isn't about connected systems or a failure spreading between them",
+    "tangle-of-thoughts": "a product that doesn't help someone decide or think something through",
+}
+"""what each style is not for, so Auto doesn't take the broadest one by default"""
+
+
+def auto_choices(length: str | None = None, kind: str = "product") -> tuple[str, ...]:
+    """What Auto picks from: every style that makes ``length``."""
+    whole = [k for k in WHOLE_VIDEO if length is None or length in STYLES[k].lengths]
+    return (*PROBLEM_STYLES, *whole)
+
+
+def writer_brief(
+    style: str, length: str, kind: str = "product", *, recent: Sequence[str] = (), seed: str = ""
+) -> str:
     """What the story writer is told about the style: the chosen one's parts, or (``auto``) the five
     problem-scene styles to pick from. In a video about one feature (``kind``) each part is that feature's
     (its ``feature_hint`` where the part's own hint is about the whole product)."""
@@ -264,22 +290,42 @@ def writer_brief(style: str, length: str, kind: str = "product") -> str:
         if length == "short" and s.id in PROBLEM_STYLES and "short" in CRAFT:
             lines += ["", CRAFT["short"]]
         return "\n".join(lines)
+    # no style wins by being first: an order of its own for each product, the same each time it's asked
+    picks = sorted(
+        auto_choices(length, kind), key=lambda k: hashlib.sha256(f"{seed}/{k}".encode()).hexdigest()
+    )
     lines = [
-        "The person chose a hook, problem, fix video and left how the problem is shown to you. Research what "
-        "the product does and the pain it removes, then pick the one style below that shows that pain best "
-        "(the story decides the style, never the other way round), and send its id as style. Its parts give "
-        "the scenes, in order."
+        "The person left the style to you. Research what the product does, who uses it and the pain it "
+        "removes, then pick the one style below that tells this product's story best (the story decides the "
+        "style, never the other way round), and send its id as style. The styles are in no order of "
+        "preference: weigh each one's fit and what it is not for. Its parts give the scenes, in order."
     ]
-    for s in (STYLES[k] for k in PROBLEM_STYLES):
-        lines.append(f'\n"{s.id}": {s.name}. {s.blurb} Fits {s.fits}. Parts:')
+    named = [STYLES[k].name for k in recent if k in STYLES]
+    if named:
+        lines.append(
+            "So that this workspace's videos don't all look alike: its last videos were made as "
+            f"{', '.join(named)} (the latest first). Don't pick {named[0]} again unless no other style fits "
+            "this product; when two styles fit about as well, take the one it hasn't used lately."
+        )
+    for s in (STYLES[k] for k in picks):
+        lines.append(
+            f'\n"{s.id}": {s.name}. {s.blurb} Fits {s.fits}. Not for {NOT_FOR.get(s.id, "-")}. Parts:'
+        )
         lines += [
             f"- {p.id} ({p.label}{'' if p.required else ', optional'}): "
             + (p.feature_hint if kind == "feature" and p.feature_hint else p.hint)
             for p in parts_for(s.id, length)
         ]
-        if s.rules:
-            lines.append(f"Its own rules: {s.rules}")
+    ruled = [STYLES[k] for k in picks if STYLES[k].rules]
+    if ruled:
+        lines.append(
+            "\nEach style's own rules. Only the one you pick applies; they say nothing about which to pick."
+        )
+        lines += [f"\n{s.name}'s rules: {s.rules}" for s in ruled]
     lines += ["", CRAFT["pain"]] if "pain" in CRAFT else []
     if length == "short" and "short" in CRAFT:
-        lines += ["", CRAFT["short"]]
+        whole = [STYLES[k].name for k in picks if k not in PROBLEM_STYLES]
+        others = f" (not {', '.join(whole)}, which keep their own parts)" if whole else ""
+        lines += ["", f"If you pick a hook, problem, fix style{others}:"]
+        lines += [CRAFT["short"]]
     return "\n".join(lines)

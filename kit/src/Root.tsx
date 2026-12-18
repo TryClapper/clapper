@@ -21,9 +21,11 @@ const Full: React.FC = () => (
   </Series>
 );
 
+let full: React.FC = Full, length = total;
+
 export const Root: React.FC = () => (
   <>
-    <Composition id="Full" component={Full} durationInFrames={total} fps={fps} width={width} height={height} />
+    <Composition id="Full" component={full} durationInFrames={length} fps={fps} width={width} height={height} />
     {spec.scenes.map((s) => (
       <Composition
         key={s.id}

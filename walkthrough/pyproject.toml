@@ -1,0 +1,49 @@
+[project]
+name = "clapper-walkthrough"
+version = "0.1.0"
+description = "Walkthrough videos of a web app, made by an agent in your own browser: it finds the steps, records them and narrates them."
+license = "AGPL-3.0-only"
+requires-python = ">=3.12"
+authors = [{ name = "Clapper" }]
+dependencies = [
+    "clapper-walkthrough-core",
+    "playwright>=1.55",
+    "mcp>=2.3,<3",
+    "cryptography>=44",
+    "anthropic>=2.21",
+]
+
+[project.optional-dependencies]
+kokoro = ["kokoro>=0.9.4", "soundfile>=0.12"]
+agent-sdk = ["claude-agent-sdk>=0.2"]
+
+[project.scripts]
+clapper-walkthrough = "clapper_walkthrough.cli:main"
+walkthrough = "clapper_walkthrough.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "pytest-asyncio>=0.24", "ruff>=0.8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/clapper_walkthrough"]
+
+[tool.uv.sources]
+# the walkthrough engine (MIT), its own package beside this app so other hosts can use it
+clapper-walkthrough-core = { path = "packages/clapper-walkthrough-core", editable = true }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+markers = ["slow: needs a browser, ffmpeg or the voice model"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["E501"]

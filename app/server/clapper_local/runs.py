@@ -41,6 +41,7 @@ from clapper_local import instructions, security
 from clapper_local.keys import KeyStore, check_with_claude
 from clapper_local.security import FILE_TOOLS
 from clapper_local.store import Store
+from launchframe_providers import plain_env
 from launchframe_providers.cost import MemoryCostSink
 from launchframe_providers.llm import LlmClient
 from launchframe_video import changes, inputs, story, styles
@@ -319,7 +320,8 @@ def agent_options(
         cwd=str(work),
         tools=TOOLS,
         mcp_servers={"launchframe": tools_server(work, kit, url)},
-        setting_sources=["project"],
+        setting_sources=[],  # nothing in the folder configures the run; the agent reads its skill as a file
+        settings='{"disableAllHooks": true}',
         skills=[SKILL],
         permission_mode="default",
         can_use_tool=security.gate(work, kit, domains),
@@ -423,7 +425,7 @@ class RealEngine:
             async def prompt() -> Any:  # can_use_tool needs the streaming input form
                 yield {"type": "user", "message": {"role": "user", "content": job.task}}
 
-            async for msg in query(prompt=prompt(), options=opts):
+            async for msg in query(prompt=prompt(), options=plain_env.own(opts)):
                 for line in _progress_lines(msg):
                     on_event(line)
                 if isinstance(msg, ResultMessage):

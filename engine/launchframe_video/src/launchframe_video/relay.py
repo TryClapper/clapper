@@ -40,7 +40,14 @@ from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
 
 from launchframe_providers.call_log import CallLog
-from launchframe_providers.cost import FALLBACK_MODEL, CostEntry, CostSink, cost_of, dearest
+from launchframe_providers.cost import (
+    FALLBACK_MODEL,
+    CostEntry,
+    CostSink,
+    cost_of,
+    dearest,
+    with_openrouter_fee,
+)
 from launchframe_providers.ledger import CapExceededError
 from launchframe_providers.llm import Usage
 from launchframe_providers.models import OPENROUTER_BASE, via_openrouter
@@ -165,6 +172,7 @@ class Relay:
         transport: httpx.AsyncBaseTransport | None = None,
         openrouter_key: str | None = None,
         openrouter: str = OPENROUTER_BASE,
+        limit_usd: float | None = None,
     ) -> None:
         self.api_key = api_key
         self.openrouter_key = openrouter_key
@@ -179,6 +187,10 @@ class Relay:
         self.calls = 0
         self.cost_usd = 0.0
         self.refused: str | None = None
+        # this video's own limit (real spend, not worst case): once reached, every further call is refused and
+        # the run fails as ``video_limit`` (not charged; only an admin starts it again)
+        self.limit_usd = limit_usd
+        self.over_limit = False
         self._lock = threading.Lock()
         self._server: uvicorn.Server | None = None
         self._thread: threading.Thread | None = None
@@ -264,6 +276,17 @@ class Relay:
             async with httpx.AsyncClient(timeout=120, transport=self.transport) as c:
                 r = await c.post(url, content=raw, headers=self._headers(req))
             return Response(r.content, r.status_code, media_type=r.headers.get("content-type"))
+        if self.limit_usd is not None and self.cost_usd >= self.limit_usd:
+            self.over_limit = True
+            spent, limit = self.cost_usd, self.limit_usd
+            self.refused = f"video limit: spent ${spent:.2f} of this video's ${limit:.2f}"
+            return JSONResponse(
+                {
+                    "type": "error",
+                    "error": {"type": "permission_error", "message": f"Clapper {self.refused}"},
+                },
+                403,
+            )
         worst = worst_case_usd(body, len(raw))
         try:
             token = self.sink.reserve(worst, self.cap_usd)
@@ -344,8 +367,8 @@ class Relay:
         usage = Usage(**msg.usage)
         model = msg.model or str(body.get("model") or "")
         billed = any(msg.usage.values()) or msg.searches > 0
-        if msg.cost is not None:  # OpenRouter's own figure
-            usd = round(msg.cost, 6)
+        if msg.cost is not None:  # OpenRouter's own figure, and its fee on the credits it was paid from
+            usd = with_openrouter_fee(msg.cost)
         else:
             usd = (cost_of(usage, model) + msg.searches * WEB_SEARCH_USD) if billed else 0.0
         latency = int((time.monotonic() - t0) * 1000)

@@ -7,8 +7,8 @@ import { D } from "./product";
  *  glow and a value tag. Use for "went up / went down" stories (pass rate by version, cost per month…). */
 export const LineChart: React.FC<{
   frame: number; start: number; w: number; h: number; points: [string, number][];
-  lo: number; hi: number; grid?: number[]; fmt?: (v: number) => string; color?: string; prevColor?: string;
-}> = ({ frame, start, w, h, points, lo, hi, grid = [], fmt = (v) => `${v}`, color = D.green, prevColor = D.amberText }) => {
+  lo: number; hi: number; grid?: number[]; fmt?: (v: number) => string; color?: string; prevColor?: string; "data-motion"?: string;
+}> = ({ frame, start, w, h, points, lo, hi, grid = [], fmt = (v) => `${v}`, color = D.green, prevColor = D.amberText, "data-motion": dm }) => {
   const pad = { l: 64, r: 44, t: 30, b: 44 }, iw = w - pad.l - pad.r, ih = h - pad.t - pad.b;
   const X = (i: number) => pad.l + (iw * i) / (points.length - 1), Y = (v: number) => pad.t + ih * (1 - (v - lo) / (hi - lo));
   const n = points.length - 1, draw = ease(frame, start, start + 34, 0, n - 1), jump = ease(frame, start + 36, start + 56, 0, 1);
@@ -19,7 +19,7 @@ export const LineChart: React.FC<{
   const area = `${line} L${jump > 0 ? pts[n].x : shown[shown.length - 1].x} ${pad.t + ih} L${pad.l} ${pad.t + ih} Z`;
   const id = `lc${Math.round(w)}${Math.round(h)}`;
   return (
-    <svg width={w} height={h} style={{ position: "absolute", left: 0, top: 0 }}>
+    <svg data-motion={dm} width={w} height={h} style={{ position: "absolute", left: 0, top: 0 }}>
       <defs><linearGradient id={id} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={color} stopOpacity="0.22" /><stop offset="1" stopColor={color} stopOpacity="0" /></linearGradient></defs>
       {grid.map((g) => (
         <g key={g}><line x1={pad.l} x2={pad.l + iw} y1={Y(g)} y2={Y(g)} stroke="rgba(255,255,255,0.06)" strokeDasharray="4 6" />

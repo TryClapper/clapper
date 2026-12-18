@@ -7,7 +7,6 @@
 
 from __future__ import annotations
 
-import math
 import os
 from pathlib import Path
 from typing import Literal
@@ -27,6 +26,7 @@ from launchframe_providers.call_log import (
     log_replays_from_env,
     redact,
 )
+from launchframe_providers.caps import cap_from, valid
 from launchframe_providers.cassette import Cassette, CassetteClient, CassetteMissError, LlmMode, cassette_path
 from launchframe_providers.cost import (
     PRICES,
@@ -42,6 +42,7 @@ from launchframe_providers.fake import FakeLlmClient, FakeReply, text_reply, too
 from launchframe_providers.hashing import request_hash, stable_stringify
 from launchframe_providers.llm import (
     MODELS,
+    CacheMark,
     ContentBlock,
     Effort,
     LlmClient,
@@ -100,15 +101,15 @@ def create_llm_client(
     """
     m = mode if mode is not None else parse_mode(os.environ.get("LF_LLM"))
     raw_cap = os.environ.get("LF_LLM_BUDGET_USD")
-    cap = budget_usd if budget_usd is not None else (float(raw_cap) if raw_cap else None)
+    cap = budget_usd if budget_usd is not None else cap_from(raw_cap)
     built: list[LlmClient] = []
     calls = call_log_from_env() if call_log == "env" else call_log
 
     def make_live() -> LlmClient:
         if built:
             return built[0]
-        if cap is None or not math.isfinite(cap):
-            raise RuntimeError(f"LF_LLM={m} needs a budget cap (LF_LLM_BUDGET_USD)")
+        if cap is None or not valid(cap):
+            raise RuntimeError(f"LF_LLM={m} needs a budget cap (LF_LLM_BUDGET_USD: dollars, or off)")
         s = (
             sink
             if sink is not None
@@ -137,6 +138,7 @@ __all__ = [
     "AnthropicLlm",
     "BudgetExceededError",
     "BudgetedClient",
+    "CacheMark",
     "CallLog",
     "Cassette",
     "CassetteClient",

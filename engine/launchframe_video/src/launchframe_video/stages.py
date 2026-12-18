@@ -24,6 +24,8 @@ STAGES: Final[list[tuple[str, str, int]]] = [
     ("restore", "bringing the version back", 0),
     ("prepare", "getting the video ready to edit", 0),
     ("site", "fetching the website", 0),
+    ("recording", "reading your recording", 0),
+    ("footage", "taking clean clips from the recording", 0),
     ("study", "studying the product", 0),
     ("story", "writing the story", 0),
     ("plan", "planning the scenes", 0),

@@ -1,0 +1,4 @@
+#!/bin/sh
+# see plain_env.NO_GIT_PATH
+echo "fatal: not a git repository" >&2
+exit 128

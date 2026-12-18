@@ -31,6 +31,7 @@ from clapper_local import security
 from clapper_local.keys import BadKeyError, KeyRejectedError, KeyStore, default_env_file
 from clapper_local.runs import MODEL, Engine, RealEngine, Runner, root_dir
 from clapper_local.store import ACTIVE, AGENT_MODES, TERMINAL, Store
+from clapper_local.walkthroughs import Walkthroughs, mount, wt_home
 from launchframe_video import changes, edition, inputs, story, styles
 from launchframe_video.files import VIDEO, NotPublicError, read_stages
 from launchframe_video.stages import summary
@@ -179,6 +180,8 @@ def create_app(
             yield
         finally:
             await asyncio.to_thread(runner.stop)
+            if (wt_ := getattr(app.state, "walkthroughs", None)) is not None:
+                await asyncio.to_thread(wt_.close)  # a walkthrough being made is marked stopped (Try again)
             logging.getLogger().removeHandler(handler)
             for h in filtered:
                 h.removeFilter(key_filter)
@@ -783,6 +786,12 @@ def create_app(
             media_type="text/event-stream",
             headers={"cache-control": "no-store", "x-accel-buffering": "no"},
         )
+
+    # ---------------------------------------------------------------- walkthroughs (on the same key)
+
+    wt = Walkthroughs(wt_home(), keys.load)
+    mount(app, wt)
+    app.state.walkthroughs = wt
 
     # ---------------------------------------------------------------- the page
 

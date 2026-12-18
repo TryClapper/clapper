@@ -26,8 +26,8 @@ const VIEW = { s: 0.74, x: 20, y: 170 }; // where the tangle sits once the custo
 const CUST = { x: 1470, y: 210, w: 410 };
 const HIT = { x: CUST.x, y: CUST.y + 66 };
 
-type Hit = [string, string, string]; // failure, what the customer got, what it costs
-export const Tangle: React.FC<{ title: [string, string]; stat: string; customer: string; hits: Hit[]; total: string; punchPre: string; punchEm: string; customerTag: string; onCall: string }> = ({ title, stat, customer, hits, total, punchPre, punchEm, customerTag, onCall }) => {
+type Hit = [string, string, string?]; // failure, what the customer got, what it costs (when that is known)
+export const Tangle: React.FC<{ title: [string, string]; stat?: string; customer: string; hits: Hit[]; total?: string; punchPre: string; punchEm: string; customerTag: string; onCall: string }> = ({ title, stat, customer, hits, total, punchPre, punchEm, customerTag, onCall }) => {
   const f = useCurrentFrame();
   const { fps } = useVideoConfig();
   const push = 1 + 0.03 * Math.min(1, f / T.back) ** 1.5;
@@ -81,7 +81,7 @@ export const Tangle: React.FC<{ title: [string, string]; stat: string; customer:
         <div style={{ position: "absolute", left: 110, top: 70, opacity: 1 - ease(f, T.back, T.back + 14, 0, 1), ...problemAt(TYPE.headline.fontSize), color: brand.fg }}>
           {title.map((line, li) => { const q = enter(f, fps, T.title + li * 26); return <div key={li} style={{ opacity: f < T.title + li * 26 ? 0 : Math.min(1, q * 1.5), transform: `translateY(${(1 - q) * 30}px)`, color: li ? brand.danger : brand.fg }}>{line}</div>; })}
         </div>
-        {f >= T.stat && f < T.back + 16 && (
+        {stat && f >= T.stat && f < T.back + 16 && (
           <div style={{ position: "absolute", right: 110, top: 90, opacity: 1 - ease(f, T.back, T.back + 14, 0, 1), display: "flex", alignItems: "center", gap: 12, background: "#fff", borderRadius: 999, padding: "12px 22px",
             boxShadow: "0 14px 30px -18px rgba(17,24,39,0.35)", ...ROLE.uiStrong, fontSize: 24, color: brand.fg, transform: `scale(${0.8 + 0.2 * enter(f, fps, T.stat)})` }}>
             <Users size={22} color={brand.accent} />{stat}

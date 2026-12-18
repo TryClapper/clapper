@@ -9,6 +9,8 @@ dependencies = [
     "httpx>=0.28",
     "starlette>=0.40",
     "uvicorn>=0.32",
+    "pypdf>=6",
+    "pillow>=10",
 ]
 
 [project.scripts]

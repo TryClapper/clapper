@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "clapper-walkthrough": {
+      "command": "${CLAUDE_PLUGIN_ROOT}/walkthrough/scripts/serve.sh",
+      "args": []
+    }
+  }
+}

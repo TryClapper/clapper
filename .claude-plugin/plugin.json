@@ -1,11 +1,35 @@
 {
   "name": "clapper",
   "displayName": "Clapper Open Source",
-  "version": "0.2.0",
-  "description": "Make a launch video for your product from its website: Claude writes the story, builds animated scenes in your site's look and renders an mp4 with music, on your computer.",
-  "author": { "name": "Clapper", "url": "https://tryclapper.co" },
+  "version": "0.3.0",
+  "description": "Make launch videos from your product's website and walkthrough videos of a task in your web app, on your own computer: Claude writes the story or finds the steps, you log in to your app yourself, and it renders the mp4.",
+  "author": {
+    "name": "Clapper",
+    "url": "https://tryclapper.co"
+  },
   "homepage": "https://github.com/TryClapper/clapper",
   "repository": "https://github.com/TryClapper/clapper",
   "license": "AGPL-3.0-only",
-  "keywords": ["video", "launch video", "remotion", "marketing"]
+  "keywords": [
+    "video",
+    "launch video",
+    "walkthrough",
+    "how-to",
+    "tutorial",
+    "remotion",
+    "playwright"
+  ],
+  "network": {
+    "hosts": [
+      "pypi.org",
+      "files.pythonhosted.org",
+      "playwright.azureedge.net",
+      "cdn.playwright.dev",
+      "huggingface.co",
+      "cdn-lfs.huggingface.co",
+      "github.com",
+      "api.elevenlabs.io",
+      "127.0.0.1"
+    ]
+  }
 }

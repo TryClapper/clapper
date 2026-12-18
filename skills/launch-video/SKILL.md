@@ -1,6 +1,6 @@
 ---
 name: launch-video
-description: "Make a 30–60 second launch video for a software product from its website: story, brand look, motion, music and sound effects, rendered in code with Remotion. Use when asked to make a launch, promo or explainer video for a product, or to continue one that stopped."
+description: "Make a 30–60 second launch video for a software product from its website: story, brand look, motion, music and sound effects, rendered in code with Remotion. Use when asked to make a launch or promo video for a product, or to continue one that stopped."
 ---
 
 # Launch video (Clapper Open Source)

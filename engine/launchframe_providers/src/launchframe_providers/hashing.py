@@ -15,8 +15,9 @@ def stable_stringify(v: Any) -> str:
 
 
 def request_body(req: LlmRequest) -> dict[str, Any]:
-    """Everything that changes the model's answer. ``meta`` (ids for cost rows) is excluded."""
-    body: dict[str, Any] = req.model_dump(mode="json", exclude={"meta"}, exclude_none=True)
+    """Everything that changes the model's answer. ``meta`` (ids for cost rows) and ``cache`` (where the
+    prompt-cache breakpoints go) are excluded."""
+    body: dict[str, Any] = req.model_dump(mode="json", exclude={"meta", "cache"}, exclude_none=True)
     return body
 
 

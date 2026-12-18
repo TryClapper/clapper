@@ -8,9 +8,13 @@ This program is distributed in the hope that it will be useful, but WITHOUT ANY 
 implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public
 License for more details.
 
+The walkthrough engine (walkthrough/packages/clapper-walkthrough-core/) is under the MIT License (see its
+LICENSE).
+
 Third-party software it uses keeps its own license:
 - Remotion (kit/): the Remotion License, which is not open source. Individuals, for-profit companies with up
   to 3 employees and non-profits may use it for free; larger companies need a Remotion company license.
   https://www.remotion.dev/license
 - Fonts (kit/, through Fontsource): the SIL Open Font License 1.1.
+- Playwright and its Chromium (walkthrough/): the Apache License 2.0 and Chromium's own licenses.
 - The packages installed by npm and pip: each under its own license, listed in its package.

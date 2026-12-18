@@ -95,6 +95,13 @@ const py = join(venv, "bin", "python");
 const engine = ["launchframe_providers", "launchframe_video"].map((name) =>
   [join(root, "engine", name), join(root, "backend", name)].find((d) => existsSync(join(d, "pyproject.toml"))),
 );
+// walkthroughs: the engine (MIT) and the walkthrough's app, beside the launch-video engine
+const wtRoot = [join(root, "walkthrough"), join(root, "oss", "walkthrough")].find((d) => existsSync(join(d, "pyproject.toml")));
+if (wtRoot === undefined) {
+  console.error("Can't find the walkthrough app (walkthrough/). Is the clone complete?");
+  process.exit(1);
+}
+engine.push(join(wtRoot, "packages", "clapper-walkthrough-core"), wtRoot);
 if (engine.some((d) => d === undefined)) {
   console.error("Can't find the video engine (engine/launchframe_video). Is the clone complete?");
   process.exit(1);
@@ -147,6 +154,16 @@ if (!existsSync(stamp) || readFileSync(stamp, "utf8") !== wanted) {
 if (run(py, ["-c", "import numpy"]).status !== 0) {
   console.error(`The server's Python environment has no numpy. Remove ${venv} and run this again.`);
   process.exit(1);
+}
+
+// the browser walkthroughs open your app in (Playwright's Chromium), fetched once
+const hasChromium = () =>
+  run(py, ["-c", "import os, sys; from playwright.sync_api import sync_playwright as p\nwith p() as x: sys.exit(0 if os.path.exists(x.chromium.executable_path) else 1)"]).status === 0;
+if (process.env.CLAPPER_SKIP_BROWSER !== "1" && !hasChromium()) {
+  console.log("Getting the browser walkthroughs open your app in (once; a minute or two)…");
+  if (run(py, ["-m", "playwright", "install", "chromium"], { stdio: "inherit" }).status !== 0) {
+    console.error("Getting the browser failed (see above); launch videos still work. Run this again to retry.");
+  }
 }
 
 if (process.env.CLAPPER_STOP_AFTER_SETUP === "1") process.exit(0); // for the tests

@@ -30,19 +30,47 @@ cfg = json.load(open("audio.json")) if os.path.exists("audio.json") else {}
 starts, t0 = {}, 0
 for s in spec["scenes"]:
     starts[s["id"]] = t0; t0 += s["frames"]
+cut = []  # the editor's cut list, when the video has one: [(scene, from, to, film start, length)]; a blank is (None, 0, 0, …)
 DUR = t0 / FPS; N = int(DUR * SR); t = np.arange(N) / SR
 rng = np.random.default_rng(7)
 BEAT = 60 / cfg.get("bpm", 120)
 mus, sfx = np.zeros((N, 2)), np.zeros((N, 2))
 note = lambda m: 440 * 2 ** ((m - 69) / 12)
-F = lambda sid, f: (starts[sid] + f) / FPS
-sec = lambda sid: (starts[sid] / FPS, (starts[sid] + next(s["frames"] for s in spec["scenes"] if s["id"] == sid)) / FPS)
+# a scene the video doesn't have (a sound plan written for other scenes): None, as for one the cut list leaves out
+F = lambda sid, f: (starts[sid] + f) / FPS if sid in starts else None
+sec = lambda sid: (starts[sid] / FPS, (starts[sid] + next(s["frames"] for s in spec["scenes"] if s["id"] == sid)) / FPS) if sid in starts else None
+_named = [x for k in ("tension", "groove", "dip") for x in (cfg.get(k) or [])] + [cfg.get(k) for k in ("riser_into", "lift", "resolve") if cfg.get(k)] + [e.get("scene") for e in cfg.get("events", [])]
+_unknown = sorted({str(x) for x in _named if x not in starts})
+if _unknown: print(f"audio.json names scenes this video doesn't have (skipped): {', '.join(_unknown)}. Write audio.json for this video's scenes.", file=sys.stderr)
+# F and sec give None for what the cut list doesn't show: it isn't played
+# The editor's sound settings (timeline.sound): volume (percent, 0-150), mute, and for a voice line or an effect a
+# shift in frames within its scene; fades for the music. Only with the cut list the server asked for. STEMS: write
+# each part on its own for the editor's live preview (public/audio/stems/), with no settings applied, and no mix.
+SOUND, STEMS = {}, False
+def part(name):
+    g = SOUND.get(name); return g if isinstance(g, dict) else {}
+def item(name, key):
+    got = part(name).get("lines" if name == "voice" else "items"); got = got.get(key) if isinstance(got, dict) else None
+    return got if isinstance(got, dict) else {}
+num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
+def vol(d):
+    """a setting's factor: 0 muted, else its volume (100 = as made)"""
+    if d.get("mute") is True or d.get("removed") is True: return 0.0
+    v = d.get("volume", 100); return v / 100 if num(v) and 0 <= v <= 150 else 1.0
+def shift(d):
+    s = d.get("shift", 0); return int(s) if num(s) and s == int(s) and abs(s) <= 5 * FPS else 0
+def fade(d, k):
+    f = d.get(k, 0); return int(f) if num(f) and f == int(f) and 0 <= f <= 10 * FPS else 0
+
+secs = lambda ids: [x for x in map(sec, ids) if x]
+for k in ("riser_into", "lift", "resolve"):
+    if cfg.get(k) and sec(cfg[k]) is None: del cfg[k]
 
 def add(buf, start, sig, pan=0.0, gain=1.0):
-    i = int(start * SR)
-    if i >= N or i + len(sig) <= 0: return
+    i = int(start * SR); n = len(buf)
+    if i >= n or i + len(sig) <= 0: return
     if i < 0: sig, i = sig[-i:], 0
-    sig = sig[: N - i] * gain
+    sig = sig[: n - i] * gain
     buf[i:i + len(sig), 0] += sig * (1 - pan) ** 0.5; buf[i:i + len(sig), 1] += sig * (1 + pan) ** 0.5
 
 def env(n, a, r):
@@ -89,7 +117,7 @@ def marker(ln=0.48):
 SOUNDS = {"marker": marker, "pop": pop, "tick": tick, "whoosh": whoosh, "buzz": buzz, "chime": chime, "click": click, "thud": kick, "blip": blip}
 
 # ---- music ----
-tension = [sec(s) for s in cfg.get("tension", [])]
+tension = secs(cfg.get("tension", []))
 for a, b in tension:  # low pulse + drone
     for k in range(int((b - a) / (BEAT / 2))):
         n = int(0.2 * SR); tt = np.arange(n) / SR; add(mus, a + k * BEAT / 2, np.sin(2 * np.pi * 55 * tt) * np.exp(-tt * 14), gain=0.5)
@@ -100,18 +128,18 @@ if cfg.get("riser_into"):
     add(mus, land - 1.0, (rng.standard_normal(n) * 0.22 + np.sin(2 * np.pi * np.cumsum(250 + 1300 * tt ** 2) / SR) * 0.15) * tt ** 2.2)
     add(mus, land, kick(), gain=1.2)
 chords = [[57, 60, 64, 67], [53, 57, 60, 64], [48, 55, 60, 64], [55, 59, 62, 67]]
-dip = [sec(x) for x in cfg.get("dip", [])]
+dip = secs(cfg.get("dip", []))
 in_dip = lambda x: any(a <= x < b for a, b in dip)
 LIFT = sec(cfg["lift"])[0] if cfg.get("lift") else DUR
 RESOLVE = sec(cfg["resolve"])[0] if cfg.get("resolve") else DUR
-pad_from = min([sec(s)[0] for s in cfg.get("groove", [])] + ([sec(cfg["resolve"])[0]] if cfg.get("resolve") else []) + [LIFT] or [DUR])
+pad_from = min([a for a, _ in secs(cfg.get("groove", []))] + ([sec(cfg["resolve"])[0]] if cfg.get("resolve") else []) + [LIFT] or [DUR])
 seg = 2 * BEAT * 2
 k = 0; st = pad_from
 while st < LIFT:
     ch = chords[k % 4]; n = int(min(seg + 0.1, DUR - st) * SR); tt = np.arange(n) / SR
     add(mus, st, sum(np.sin(2 * np.pi * note(m) * tt) + 0.25 * np.sin(2 * np.pi * note(m) * 2.004 * tt) for m in ch) * env(n, 0.2, 0.3) / 4, gain=0.12 if in_dip(st) else 0.24)
     st += seg; k += 1
-for a, b in [sec(s) for s in cfg.get("groove", [])]:
+for a, b in secs(cfg.get("groove", [])):
     b = min(b, LIFT); x = a
     while x < b:
         add(mus, x, kick(), gain=0.45 if in_dip(x) else 0.65)
@@ -156,14 +184,45 @@ if LIFT < DUR:  # the solution: riser, impact, bigger groove until the resolve
         add(mus, st, (np.sin(2 * np.pi * note(m) * tt) + 0.4 * np.sin(2 * np.pi * note(m + 12) * tt)) * np.exp(-tt * 18), pan=0.45 * np.sin(j * 0.9), gain=0.15)
 if cfg.get("resolve"): add(mus, sec(cfg["resolve"])[0], kick(), gain=1.1)
 mus *= np.clip((DUR - t) / 1.5, 0, 1)[:, None]
+def as_set(mus):
+    """the person's music settings: volume, mute, fades"""
+    m = part("music"); mus = mus * vol(m)
+    n = min(N, int(fade(m, "fadeIn") / FPS * SR))
+    if n: mus[:n] *= np.linspace(0, 1, n)[:, None]
+    n = min(N, int(fade(m, "fadeOut") / FPS * SR))
+    if n: mus[N - n:] *= np.linspace(1, 0, n)[:, None]
+    return mus
+# The music the person picked in the editor (timeline.sound.music.track; LF_MUSIC_TRACK for the preview's parts):
+# (or audio.json "music.track") "none" for no music, a library track's id (placed below, once the voice lines' times are known), else the
+# music composed above.
+TRACK = os.environ.get("LF_MUSIC_TRACK") if STEMS else part("music").get("track") or (cfg.get("music") or {}).get("track")
+TRACK = TRACK if isinstance(TRACK, str) and re.fullmatch(r"none|[A-Za-z0-9_.-]{1,80}", TRACK) else None
+if TRACK == "none": mus[:] = 0
+mus = as_set(mus)
 
 # ---- sound effects ----
-for e in cfg.get("events", []):
-    at = F(e["scene"], e["frame"])
+def effect(e):
+    """one event's sound on its own (stereo), from its first sample"""
     if e["sound"] == "typing":
-        for j in range(e["chars"]): add(sfx, at + j / (e.get("cps", 1.8) * FPS), tick(rng.uniform(3000, 4200)), pan=e.get("pan", 0), gain=e.get("gain", 0.1))
-    else:
-        add(sfx, at, SOUNDS[e["sound"]](), pan=e.get("pan", 0), gain=e.get("gain", 0.5))
+        step = 1 / (e.get("cps", 1.8) * FPS); out = np.zeros((int((max(0, e["chars"] - 1) * step + 0.05) * SR) + 1, 2))
+        for j in range(e["chars"]): add(out, j * step, tick(rng.uniform(3000, 4200)), pan=e.get("pan", 0), gain=e.get("gain", 0.1))
+        return out
+    sig = SOUNDS[e["sound"]](); out = np.zeros((len(sig), 2)); add(out, 0, sig, pan=e.get("pan", 0), gain=e.get("gain", 0.5)); return out
+def place(buf, start, x):
+    i = int(start * SR)
+    if i < 0: x, i = x[-i:], 0
+    x = x[: max(0, len(buf) - i)]; buf[i:i + len(x)] += x
+fx_stems = []
+for e in cfg.get("events", []):
+    key = f'{e["scene"]}@{e["frame"]}:{e["sound"]}'; it = item("effects", key)
+    at = F(e["scene"], e["frame"] + shift(it))
+    if at is None and not STEMS: continue
+    x = effect(e)
+    if STEMS: fx_stems.append((key, e, x))
+    if at is not None: place(sfx, at, x * vol(part("effects")) * vol(it))
+# the kit's sounds a person can add in the editor, at the level an effect is made at
+PICKS = ("pop", "tick", "whoosh", "chime", "click", "thud", "blip")
+pick = lambda name: effect({"sound": name, "gain": 0.5})
 
 # ---- voiceover + ducking ----
 VO_LUFS, VO_PEAK = -16.0, 10 ** (-1.5 / 20)
@@ -213,6 +272,8 @@ clips = np.zeros((N, 2)); clip_act = np.zeros(N); placed = []
 ct = "public/audio/clips.json"
 for c in (json.load(open(ct)) if os.path.exists(ct) else []):
     at = F(c["scene"], c.get("frame", 0))
+    if at is None:
+        placed.append({**c, "placed": False, "why": "cut away"}); continue
     if not os.path.exists(c["file"]):
         placed.append({**c, "at": round(at, 3), "placed": False, "why": "missing file"}); continue
     x, level = clip_sound(c["file"], float(c.get("from", 0)), float(c["seconds"]))
@@ -230,17 +291,29 @@ if placed:
 
 vo = np.zeros(N); act = np.zeros(N)
 vt = "public/audio/vo/timing.json"
-for ln in (json.load(open(vt)) if os.path.exists(vt) else []):
-    if not os.path.exists(ln["file"]): continue
-    clip = voice(ln["file"])
-    i = int(F(ln["scene"], ln["frame"]) * SR); clip = clip[: max(0, N - i)]
+lines = [ln for ln in (json.load(open(vt)) if os.path.exists(vt) else []) if os.path.exists(ln["file"])]
+for ln in lines: ln["frame"] += shift(item("voice", ln["scene"]))  # where the person moved it, in its scene
+vo_stems = [(ln, voice(ln["file"])) for ln in lines] if STEMS else []
+# a line's place in the film (seconds) and its level; a line added in the editor plays from its piece's start
+base_s = lambda ln: ln["t"] if "t" in ln else F(ln["scene"], ln["frame"])
+at_s = lambda ln: None if base_s(ln) is None else max(base_s(ln), ln.get("wait", 0))
+gain = lambda ln: vol(part("voice")) * (ln["g"] if "t" in ln else vol(item("voice", ln["scene"])))
+lines = [ln for ln in lines if at_s(ln) is not None and gain(ln) > 0]
+said = sorted(int(at_s(ln) * SR) for ln in lines)
+for ln in lines:
+    clip = voice(ln["file"]) * gain(ln)
+    i = int(at_s(ln) * SR); clip = clip[: max(0, N - i)]
     vo[i:i + len(clip)] += clip; act[i:i + len(clip)] = 1
 duck_env = np.convolve(act, np.ones(int(0.25 * SR)) / int(0.25 * SR), "same")
-mix = mus * 0.7 * ((1 - 0.7 * duck_env) * music_under_clip)[:, None] + sfx * (1 - 0.3 * duck_env)[:, None] + np.repeat(vo[:, None], 2, axis=1) * 1.25 + clips * 1.25
-mix /= max(1e-9, np.abs(mix).max() * 1.05)
+DUCK = 0.7  # how far the music dips under a voice line (x 0.3, about -10.5 dB)
+MASTERED, _note = False, {}
+mix = mus * 0.7 * ((1 - DUCK * duck_env) * music_under_clip)[:, None] + sfx * (1 - 0.3 * duck_env)[:, None] + np.repeat(vo[:, None], 2, axis=1) * 1.25 + clips * 1.25
+mix /= (peak := max(1e-9, np.abs(mix).max() * 1.05))
+
 
 os.makedirs("public/audio", exist_ok=True)
 with wave.open("public/audio/raw.wav", "wb") as w:
     w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR); w.writeframes((mix * 32767).astype("<i2").tobytes())
-subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", "public/audio/raw.wav", "-af", "loudnorm=I=-14:TP=-1.5:LRA=11", "-ar", "48000", "public/audio/mix.wav"], check=True)
+if not MASTERED:
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", "public/audio/raw.wav", "-af", "loudnorm=I=-14:TP=-1.5:LRA=11", "-ar", "48000", "public/audio/mix.wav"], check=True)
 print(f"mix.wav {DUR:.3f}s · {len(cfg.get('events', []))} sfx events · {sum(c['placed'] for c in placed)} clip sounds")

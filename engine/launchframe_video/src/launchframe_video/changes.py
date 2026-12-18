@@ -244,9 +244,12 @@ def _leaves(value: Any, path: list[str | int], out: list[dict[str, Any]]) -> Non
         out.append({"path": path, "label": _label(path), "kind": "number", "value": value})
     elif isinstance(value, str):
         t = value.strip()
-        if not t or _COLOUR_VALUE.fullmatch(t) or _FILE_VALUE.fullmatch(t) or _TOKEN_VALUE.fullmatch(t):
+        if not t or _COLOUR_VALUE.fullmatch(t) or _FILE_VALUE.fullmatch(t):
             return
-        out.append({"path": path, "label": _label(path), "kind": "text", "value": value})
+        row = {"path": path, "label": _label(path), "kind": "text", "value": value}
+        if _TOKEN_VALUE.fullmatch(t):
+            row["token"] = True  # kept only where video.json names it as words (``_values``)
+        out.append(row)
 
 
 def _values(root: Any, top: str, labels: Any, id_prefix: str) -> list[dict[str, Any]]:
@@ -254,6 +257,8 @@ def _values(root: Any, top: str, labels: Any, id_prefix: str) -> list[dict[str, 
     video.json gives them, else from their place."""
     found: list[dict[str, Any]] = []
     _leaves(root or {}, [top], found)
+    # one lower-case word ("waiting", "now") is words only where video.json names it so; else an icon key
+    found = [f for f in found if not f.pop("token", False) or _named(labels, f["path"][1:])[0]]
     for f in found:
         rel = f["path"][1:]
         f["id"] = id_prefix + "/".join(str(p) for p in rel)
@@ -319,6 +324,46 @@ def _code_fields(hits: list[dict[str, Any]], comps: dict[str, str]) -> dict[str,
             }
         )
     return out
+
+
+_BRAND_READ: Final = re.compile(
+    r"""\bbrand\s*(?:\.\s*([A-Za-z_]\w{0,30})|\[\s*["']([A-Za-z_]\w{0,30})["']\s*\])"""
+)
+_IMPORT_FROM: Final = re.compile(r"""\bfrom\s*["'](\.{1,2}/[^"'\n]{1,200})["']""")
+_CODE_EXT: Final = (".tsx", ".ts", ".jsx", ".js")
+_TYPED_HEX: Final = re.compile(r"#[0-9A-Fa-f]{6}(?![0-9A-Fa-f])")
+
+
+def brand_read(work: Path, components: list[str], *, max_files: int = 300) -> set[str] | None:
+    """What the film's scenes draw with, from each scene's file (``src/scenes/<component>``) and the files it
+    imports, inside ``src/``: the brand keys they read (``brand.accent``, ``spec.brand["fg"]``…) and the
+    colours they type in (``#c0123c``, lower case). ``None`` when no scene file can be read (then nothing is
+    known)."""
+    src = work / "src"
+    todo = [src / "scenes" / f"{c}{ext}" for c in components for ext in _CODE_EXT]
+    seen: set[Path] = set()
+    used: set[str] = set()
+    found = False
+    while todo and len(seen) < max_files:
+        f = todo.pop()
+        if f in seen or not f.name.endswith(_CODE_EXT):
+            continue
+        seen.add(f)
+        text = read_plain(f)
+        if text is None:
+            continue
+        found = True
+        used.update(a or b for a, b in _BRAND_READ.findall(text))
+        used.update(h.lower() for h in _TYPED_HEX.findall(text))
+        for rel in _IMPORT_FROM.findall(text):
+            base = (f.parent / rel).resolve(strict=False)
+            if not str(base).startswith(str(src.resolve(strict=False)) + os.sep):
+                continue
+            todo += [base.with_name(base.name + ext) for ext in _CODE_EXT]
+            todo += [base / f"index{ext}" for ext in _CODE_EXT]
+            if base.suffix in _CODE_EXT:
+                todo.append(base)
+    return used if found else None
 
 
 def read_fields(
@@ -387,8 +432,15 @@ def read_fields(
     shared = _values(spec.get("shared"), "shared", spec.get("sharedLabels"), "@shared/")
     shared += in_code.get("@shared", [])
     brand = spec.get("brand") or {}
+    read = brand_read(work, [str(s.get("component") or "") for s in spec["scenes"] if isinstance(s, dict)])
     colours = [
-        {"key": k, "label": label, "value": str(brand[k]).lower()}
+        # used: whether the film's scenes draw with it, by its name or typed in (unknown: not said)
+        {
+            "key": k,
+            "label": label,
+            "value": str(brand[k]).lower(),
+            **({"used": k in read or str(brand[k]).lower() in read} if read is not None else {}),
+        }
         for k, label in _BRAND_COLOURS
         if isinstance(brand.get(k), str) and _HEX.fullmatch(brand[k])
     ]
@@ -526,7 +578,20 @@ def _code_literal(kind: str, value: str) -> str:
     return "{" + lit + "}" if kind in ("jsx", "attr") else lit
 
 
-def _write_code_text(work: Path, file: str, edits: list[tuple[int, int, str, str, str]]) -> None:
+_NEAR = 400  # how far (code points) words may have moved since their places were read
+
+
+def _all_at(code: str, raw: str) -> list[int]:
+    out, i = [], code.find(raw)
+    while i >= 0 and raw:
+        out.append(i)
+        i = code.find(raw, i + 1)
+    return out
+
+
+def _write_code_text(
+    work: Path, file: str, edits: list[tuple[int, int, str, str, str]], *, near: bool = False
+) -> None:
     """Change words typed into one scene or library file, each at its place (code points, from the kit's text
     check); refused when the file no longer has the old words there."""
     if not _CODE_FILE.fullmatch(file):
@@ -538,12 +603,20 @@ def _write_code_text(work: Path, file: str, edits: list[tuple[int, int, str, str
         raise BadEditError("that scene's file can't be read")
     for start, end, kind, raw, value in sorted(edits, reverse=True):  # from the end: earlier places stay put
         if code[start:end] != raw:
-            raise BadEditError("the video changed since the page loaded; reload and try again")
+            # ``near``: moved a little, as the editor's timing changes were just written into the file
+            # (an Update): the same words nearest to where they were
+            close = [i for i in _all_at(code, raw) if abs(i - start) <= _NEAR] if near else []
+            if not close:
+                raise BadEditError("the video changed since the page loaded; reload and try again")
+            start = min(close, key=lambda i: abs(i - start))
+            end = start + len(raw)
         code = code[:start] + _code_literal(kind, value) + code[end:]
     write_bytes(path, code.encode())
 
 
-def apply_values(work: Path, edit: dict[str, Any], fields: dict[str, Any]) -> list[str]:
+def apply_values(
+    work: Path, edit: dict[str, Any], fields: dict[str, Any], *, near: bool = False
+) -> list[str]:
     """Write ``edit`` (already checked) into ``work/video.json`` and the voice timing; the scenes it
     touches, in order."""
     spec = _read_json(work / "video.json")
@@ -579,7 +652,7 @@ def apply_values(work: Path, edit: dict[str, Any], fields: dict[str, Any]) -> li
         spec["brand"].update(edit.get("fonts") or {})
         touched.update(by_id)  # every scene uses the brand
     for file, edits in in_code.items():  # before the sizes, which change the same files by pattern
-        _write_code_text(work, file, edits)
+        _write_code_text(work, file, edits, near=near)
     for sid, change in sizes.items():
         comp = str(by_id[sid].get("component") or "")
         if not _NAME.fullmatch(comp):
@@ -701,8 +774,17 @@ def _pack(work: Path) -> bytes:
     return buf.getvalue()
 
 
-def snapshot(run_dir: Path, *, kind: str, note: str, cost_usd: float = 0.0, minutes: float = 0.0) -> int:
-    """Save the current video (``video.mp4`` beside ``work/``) and its sources as the next version."""
+def snapshot(
+    run_dir: Path,
+    *,
+    kind: str,
+    note: str,
+    cost_usd: float = 0.0,
+    minutes: float = 0.0,
+    mode: str | None = None,
+) -> int:
+    """Save the current video (``video.mp4`` beside ``work/``) and its sources as the next version. ``mode``:
+    the job's mode when it isn't the ``kind`` (a paid kind's first version), for the credits it shows."""
     idx = _index(run_dir)
     n = max([int(v["n"]) for v in idx["versions"]] + [0]) + 1
     d = run_dir / VERSIONS / str(n)
@@ -719,6 +801,7 @@ def snapshot(run_dir: Path, *, kind: str, note: str, cost_usd: float = 0.0, minu
             "note": note[:300],
             "costUsd": round(cost_usd, 4),
             "minutes": round(minutes, 2),
+            **({"mode": mode} if mode else {}),
         }
     )
     idx["current"] = n
@@ -812,3 +895,5 @@ def load_change(run_dir: Path, job_id: str) -> dict[str, Any] | None:
         return None
     out = _read_json(run_dir / CHANGES / f"{job_id}.json")
     return out if isinstance(out, dict) else None
+
+

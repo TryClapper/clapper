@@ -23,8 +23,8 @@ export const Label: React.FC<{ children: React.ReactNode; color?: string; style?
   <div style={{ fontFamily: brand.mono, fontSize: 20, fontWeight: 500, letterSpacing: "0.06em", textTransform: "uppercase", color, ...style }}>{children}</div>
 );
 
-export const Card: React.FC<{ children: React.ReactNode; style?: React.CSSProperties }> = ({ children, style }) => (
-  <div style={{ background: brand.surface, borderRadius: 24, border: `1.5px solid ${brand.line}`,
+export const Card: React.FC<{ children: React.ReactNode; style?: React.CSSProperties; "data-motion"?: string }> = ({ children, style, "data-motion": dm }) => (
+  <div data-motion={dm} style={{ background: brand.surface, borderRadius: 24, border: `1.5px solid ${brand.line}`,
     boxShadow: "0 1px 2px rgba(17,24,39,0.04), 0 30px 70px -30px rgba(17,24,39,0.22)", ...style }}>{children}</div>
 );
 
@@ -49,8 +49,8 @@ export const Wave: React.FC<{ frame: number; width: number; height: number; colo
   </svg>
 );
 
-export const Cursor: React.FC<{ x: number; y: number; scale?: number; light?: boolean }> = ({ x, y, scale = 1, light }) => (
-  <svg width="44" height="44" viewBox="0 0 24 24" style={{ position: "absolute", left: x, top: y, transform: `scale(${scale})`, transformOrigin: "0 0", filter: "drop-shadow(0 4px 8px rgba(0,0,0,0.25))" }}>
+export const Cursor: React.FC<{ x: number; y: number; scale?: number; light?: boolean; "data-motion"?: string }> = ({ x, y, scale = 1, light, "data-motion": dm }) => (
+  <svg data-motion={dm} width="44" height="44" viewBox="0 0 24 24" style={{ position: "absolute", left: x, top: y, transform: `scale(${scale})`, transformOrigin: "0 0", filter: "drop-shadow(0 4px 8px rgba(0,0,0,0.25))" }}>
     <path d="M3 2l7.5 19 2.6-8.1L21 10.2z" fill={light ? "#F5F7FA" : "#111827"} stroke={light ? "#0B0F16" : "#fff"} strokeWidth="1.5" strokeLinejoin="round" />
   </svg>
 );
@@ -116,7 +116,7 @@ const elbow = (r: Rect, c: Rect) => {
 /** Product-tour callout: spotlight ring on `rect` (rest dimmed), numbered marker, straight/elbow
  *  connector, and a designed card (gradient border, gradient icon tile, "`step` n · EYEBROW", title,
  *  one line, optional status chips). Place `card` in free or dimmed space, never on the target. */
-export const Tour: React.FC<{ rect: Rect; card: Rect; p: number; n: number; eyebrow: string; title: string; body: string; Icon?: LucideIcon; chips?: [string, "pass" | "fail" | "warn" | "accent"][]; dim?: boolean; dimColor?: string; step?: string }> = ({ rect, card, p, n, eyebrow, title, body, Icon, chips, dim = true, dimColor = "rgba(15,23,42,0.4)", step }) => {
+export const Tour: React.FC<{ rect: Rect; card: Rect; p: number; n: number; eyebrow: string; title: string; body: string; Icon?: LucideIcon; chips?: [string, "pass" | "fail" | "warn" | "accent"][]; dim?: boolean; dimColor?: string; step?: string; "data-motion"?: string }> = ({ rect, card, p, n, eyebrow, title, body, Icon, chips, dim = true, dimColor = "rgba(15,23,42,0.4)", step, "data-motion": dm }) => {
   if (p <= 0) return null;
   const { d, len, a, b } = elbow(rect, card);
   const draw = clamp((p - 0.2) / 0.45, 0, 1), cp = clamp((p - 0.5) / 0.5, 0, 1);
@@ -134,7 +134,7 @@ export const Tour: React.FC<{ rect: Rect; card: Rect; p: number; n: number; eyeb
         {draw > 0 && <circle cx={a.x} cy={a.y} r="7" fill={brand.accent} stroke="#fff" strokeWidth="3" />}
         {draw >= 1 && <circle cx={b.x} cy={b.y} r="7" fill={brand.accent} stroke="#fff" strokeWidth="3" />}
       </svg>
-      <div style={{ position: "absolute", left: card.x, top: card.y, width: card.w, boxSizing: "border-box", borderRadius: 20, padding: 2, background: GRAD,
+      <div data-motion={dm} style={{ position: "absolute", left: card.x, top: card.y, width: card.w, boxSizing: "border-box", borderRadius: 20, padding: 2, background: GRAD,
         boxShadow: "0 30px 70px -24px rgba(79,70,229,0.55), 0 10px 24px -12px rgba(15,23,42,0.35)", opacity: cp, transform: `translateY(${(1 - cp) * 16}px) scale(${0.97 + 0.03 * cp})` }}>
         <div style={{ position: "relative", overflow: "hidden", background: "#fff", borderRadius: 18, padding: "20px 22px" }}>
           <div style={{ position: "absolute", right: -60, top: -60, width: 180, height: 180, borderRadius: 90, background: "radial-gradient(closest-side, rgba(168,85,247,0.16), transparent)" }} />

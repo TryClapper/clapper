@@ -13,6 +13,7 @@ import math
 from datetime import UTC, datetime
 from typing import Any
 
+from launchframe_providers.caps import valid
 from launchframe_providers.cost import FALLBACK_MODEL, CostEntry, CostSink, dearest, price_of
 from launchframe_providers.hashing import stable_stringify
 from launchframe_providers.ledger import CapExceededError
@@ -71,8 +72,8 @@ def worst_case_usd(req: LlmRequest) -> float:
 
 class BudgetedClient:
     def __init__(self, inner: LlmClient, sink: CostSink, cap_usd: float) -> None:
-        if not math.isfinite(cap_usd) or cap_usd < 0:
-            raise ValueError(f"budget cap must be a finite, non-negative number (got {cap_usd})")
+        if not valid(cap_usd):
+            raise ValueError(f"budget cap must be a non-negative number, or infinity for off (got {cap_usd})")
         self.inner = inner
         self.sink = sink
         self.cap_usd = cap_usd

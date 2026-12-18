@@ -54,6 +54,24 @@ class LlmMeta(BaseModel):
     """the job that made the call (call log only; the cost ledger keeps its own columns)"""
 
 
+class CacheMark(BaseModel):
+    """A prompt-cache breakpoint: the request's prefix up to the end of this block is cached (Anthropic
+    ``cache_control``). ``where``: a system block (``index`` = its position) or a message (``index`` = the
+    message's position, ``block`` = its content block, -1 the last). ``ttl``: how long the entry lives after
+    its last use (a 1-hour write costs 2x input, a 5-minute one 1.25x; a read 0.1x or less)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    where: Literal["system", "message"]
+    index: int
+    block: int = -1
+    ttl: Literal["5m", "1h"] = "5m"
+
+
+MOST_CACHE_MARKS: int = 4
+"""the API's limit of cache breakpoints in one request"""
+
+
 class LlmRequest(BaseModel):
     step: str
     """pipeline step, e.g. "storyboard", "fill", "chat" (cassette folder + cost rows)"""
@@ -73,6 +91,12 @@ class LlmRequest(BaseModel):
     outputSchema: dict[str, Any] | None = None
     """A JSON schema the reply must follow (``output_config.format``): the answer is one text block of
     valid JSON. Left out of the cassette key when ``None``."""
+    cache: list[CacheMark] | None = Field(default=None, exclude=True)
+    """Where the prompt-cache breakpoints go (``None``: one after the last system block, 5 minutes). At
+    most :data:`MOST_CACHE_MARKS` in all; a 1-hour mark never comes after a 5-minute one (the API's rule).
+    Never part of the cassette key: it changes what a call costs, not its answer. Clients without prompt
+    caching (``claude -p``) ignore it. Never serialized (``model_dump``): a request dumps byte for byte as
+    before the field existed; clients read it from the request itself."""
 
 
 class Usage(BaseModel):
@@ -80,6 +104,8 @@ class Usage(BaseModel):
     output_tokens: int = 0
     cache_creation_input_tokens: int = 0
     cache_read_input_tokens: int = 0
+    cache_creation_1h_input_tokens: int = 0
+    """of ``cache_creation_input_tokens``, those written for an hour (priced at 2x input, not 1.25x)"""
 
 
 class LlmResponse(BaseModel):

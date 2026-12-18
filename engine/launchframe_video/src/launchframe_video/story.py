@@ -14,6 +14,7 @@ import json
 import math
 import os
 import re
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, Final
 
@@ -38,7 +39,7 @@ MAX_SCENE_IMAGES: Final = 3
 IMAGE_KINDS: tuple[str, ...] = ("product", "other")
 MAX_SCENE_VISUALS: Final = 3
 """images and other visuals together on one scene"""
-PROMPT_VERSION: Final = "story.v16"
+PROMPT_VERSION: Final = "story.v17"
 SITE_CHARS: Final = 12_000
 MORE_PAGES: Final = 15
 """product pages the site reader follows from the menu and its catalog for a product video (text only)"""
@@ -63,9 +64,23 @@ SHORT_TOTAL: Final = 45
 MIN_END_SECONDS: Final = 3.0
 
 
+def seconds_for(length: str, style: str | None = None) -> tuple[int, int]:
+    """The seconds a story of ``length`` runs: :data:`LENGTHS`."""
+    return LENGTHS.get(length, LENGTHS["short"])
+
+
 def time_budget(style: str | None, length: str) -> str:
     """Each part's planned seconds for the length: ``Opening 8-10 s, Product 14-18 s, ...``."""
-    lo, hi = LENGTHS.get(length, LENGTHS["short"])
+    if style == styles.AUTO:  # the writer picks the style: each kind's own seconds
+        first = styles.PROBLEM_STYLES[0]
+        lines = [f"a hook, problem, fix style: {time_budget(first, length)}"]
+        lines += [
+            f"{styles.name_of(k)}: {time_budget(k, length)}"
+            for k in styles.auto_choices(length)
+            if k not in styles.PROBLEM_STYLES
+        ]
+        return "; ".join(lines)
+    lo, hi = seconds_for(length, style)
     parts = styles.parts_for(style, length)
     if any(p.id == "rest" for p in parts):
         # a short video's middle is one budget: the main feature and the rest of the product split it as
@@ -121,7 +136,7 @@ def off_balance(story: dict[str, Any]) -> str | None:
 def off_length(story: dict[str, Any], length: str) -> str | None:
     """Why the story's scenes don't add up to the length the person picked, or ``None``. The video follows
     the story's timings exactly, so a 72 s story would make a 72 s video."""
-    lo, hi = LENGTHS.get(length, LENGTHS["short"])
+    lo, hi = seconds_for(length, story.get("style"))
     total = sum(float(sc.get("seconds", 0)) for sc in story.get("scenes", []) if isinstance(sc, dict))
     if lo <= total <= hi:
         return None
@@ -136,7 +151,7 @@ def blank_story(length: str = "short", style: str | None = None) -> dict[str, An
     """The style's parts, empty, for a person who writes the story themselves, at the middle of ``length``
     (35, 70 or 105 s). A long part becomes several scenes, none over 16 s; an optional part is left out.
     ``style`` ``None`` gives the old five beats."""
-    lo, hi = LENGTHS.get(length, LENGTHS["short"])
+    lo, hi = seconds_for(length, style)
     total = (lo + hi) / 2
     # a short video's tour of the rest of the product is optional for the writer, but a blank story
     # keeps a place for it (else its seconds would stretch the opening past the short video's limit)
@@ -169,7 +184,7 @@ def blank_story(length: str = "short", style: str | None = None) -> dict[str, An
 def story_style(raw: Any) -> str | None:
     """The style a story follows (``None``: written before styles, the old five beats)."""
     st = raw.get("style") if isinstance(raw, dict) else None
-    return st if st in styles.CHOICES else None
+    return st if styles.known(st) else None
 
 
 def validate_story(raw: Any, *, complete: bool = True) -> dict[str, Any]:
@@ -179,7 +194,7 @@ def validate_story(raw: Any, *, complete: bool = True) -> dict[str, Any]:
     but the video can't start). Images are checked for shape here; that they exist is the draft's job."""
     if not isinstance(raw, dict) or not isinstance(raw.get("scenes"), list):
         raise BadStoryError("a story is a list of scenes")
-    if raw.get("style") is not None and raw.get("style") not in styles.CHOICES:
+    if raw.get("style") is not None and not styles.known(raw.get("style")):
         raise BadStoryError("that style isn't one we make")
     style = story_style(raw)
     parts = styles.parts_for(style)
@@ -329,8 +344,7 @@ def storyboard_md(
     ]
     if style == styles.AUTO:
         lines += [
-            "Style: yours to pick from the problem-scene styles (STYLES.md); the scenes follow its "
-            "structure:",
+            "Style: yours to pick (STYLES.md); the scenes follow its structure:",
             f"{styles.structure_line(style)} (SKILL.md › 1b).",
             "",
         ]
@@ -391,14 +405,16 @@ def tool_for(
     length: str = "short",
     *,
     voice: bool = True,
+    kind: str = "product",
 ) -> LlmTool:
-    """The storyboard tool for ``style``: the beats are its parts; with ``auto``, also the style chosen."""
+    """The storyboard tool for ``style``: the beats are its parts; with ``auto``, also the style chosen
+    (any style that makes ``length``)."""
     if style == styles.AUTO:
-        picks = list(styles.PROBLEM_STYLES)
+        picks = list(styles.auto_choices(length, kind))
         beats = sorted({p.id for k in picks for p in styles.STYLES[k].parts})
     else:
         picks, beats = [], [p.id for p in styles.parts_for(style)]
-    lo, hi = LENGTHS.get(length, LENGTHS["short"])
+    lo, hi = seconds_for(length, style)
     props: dict[str, Any] = {
         "plan": {
             "type": "string",
@@ -566,14 +582,17 @@ def request(
     length: str = "short",
     style: str = styles.AUTO,
     meta: LlmMeta | None = None,
+    recent: Sequence[str] = (),
     edition: str = "paid",
     model: str = "claude-opus-5-5",
     instructions: str | None = None,
     skill: str | None = None,
+    theme: str = "auto",
 ) -> LlmRequest:
     """The story writer's request. The free edition passes ``instructions`` (the writer's text, with
     ``{length}``, ``{scenes}``, ``{style}``, ``{budget}`` and ``{rules}`` slots) and ``skill`` (the free
-    skill, for its story rules), both served by Clapper; the paid app uses its own."""
+    skill, for its story rules), both served by Clapper; the paid app uses its own. ``theme``: the look the
+    story is told in (``auto``: the writer picks)."""
     free = edition == "free"
     template, focus = instructions, ""
     if template is None:
@@ -584,7 +603,7 @@ def request(
         kind = "product"  # the free edition makes product videos
     if model not in MODELS and not known(model):
         raise BadStoryError(f"pick a model from: {', '.join(MODELS)}")
-    lo, hi = LENGTHS.get(length, LENGTHS["short"])
+    lo, hi = seconds_for(length, style)
     span = (
         f"{lo}-{hi} seconds in all (the scene lengths must add up to that; aim for about {lo}-{lo + 5} s and "
         "go longer only when the product needs it)"
@@ -622,7 +641,8 @@ def request(
     slots = {
         "length": about,
         "scenes": scenes,
-        "style": styles.writer_brief(style, length, kind),
+        # ``recent``: the styles of this workspace's last videos, latest first (Auto steers off them)
+        "style": styles.writer_brief(style, length, kind, recent=recent, seed=url),
         "budget": time_budget(style, length),
         "focus": focus,
         "rules": skill_story_rules(skill_dir, skill),
@@ -635,7 +655,7 @@ def request(
         model=model,
         effort="medium",
         system=[system],
-        tools=[tool_for(style, length, voice=not free, **tool_extra)],
+        tools=[tool_for(style, length, voice=not free, kind=kind, **tool_extra)],
         messages=[LlmMessage(role="user", content=content)],
         maxTokens=8000,
         meta=meta,
@@ -652,13 +672,13 @@ def client() -> LlmClient:
     )
 
 
-def _styled(raw: Any, style: str, length: str) -> Any:
+def _styled(raw: Any, style: str, length: str, kind: str = "product") -> Any:
     """The writer's answer with its style: the one the person chose, or (``auto``) the one it chose."""
     if not isinstance(raw, dict):
         return raw
     if style != styles.AUTO:
         return {**raw, "style": style}
-    picks = list(styles.PROBLEM_STYLES)
+    picks = list(styles.auto_choices(length, kind))
     if raw.get("style") not in picks:
         raise BadStoryError(f"pick the style from: {', '.join(picks)}")
     return raw
@@ -683,7 +703,7 @@ def write(
     messages = list(req.messages)
     err = "no storyboard came back"
     long_off = False
-    for _ in range(TRIES):
+    for n in range(1, TRIES + 1):
         res = llm.call(req.model_copy(update={"messages": messages}))
         cost += res.costUsd
         uses = [u for u in tool_uses(res) if u.get("name") == TOOL_NAME]
@@ -691,6 +711,7 @@ def write(
             break
         raw = uses[0].get("input")
         problems = []
+        written: dict[str, Any] | None = None
         try:
             written = validate_story(raw if style is None else _styled(raw, style, length))
             offs = [off_balance(written)]
@@ -698,12 +719,12 @@ def write(
             problems += [off for off in offs if off is not None]
         except BadStoryError as e:
             problems.append(str(e))
-        if (off := _raw_off_length(raw, length)) is not None:
+        if (off := _raw_off_length(raw, length, style)) is not None:
             problems.append(off)
-        if not problems:
+        if not problems and written is not None:
             return written, cost
         err = "; ".join(dict.fromkeys(problems))  # tell the writer everything wrong; it tries again
-        long_off = _raw_off_length(raw, length) is not None
+        long_off = _raw_off_length(raw, length, style) is not None
         messages = [
             *messages,
             LlmMessage(role="assistant", content=res.content),
@@ -715,7 +736,7 @@ def write(
             ),
         ]
     if long_off:
-        lo, hi = LENGTHS.get(length, LENGTHS["short"])
+        lo, hi = seconds_for(length, style)
         raise BadStoryError(f"it didn't fit in {lo}–{hi} seconds")
     raise BadStoryError(err)
 
@@ -723,7 +744,7 @@ def write(
 TRIES: Final = 4
 
 
-def _raw_off_length(raw: Any, length: str) -> str | None:
+def _raw_off_length(raw: Any, length: str, style: str | None = None) -> str | None:
     """``off_length`` on the writer's answer as sent, before any other check, so the length is always
     reported, with each scene's seconds so the writer can see where the time went."""
     scenes = raw.get("scenes") if isinstance(raw, dict) else None
@@ -735,7 +756,7 @@ def _raw_off_length(raw: Any, length: str) -> str | None:
             secs.append(float(sc.get("seconds", 0)) if isinstance(sc, dict) else 0.0)
         except (TypeError, ValueError):
             secs.append(0.0)
-    off = off_length({"scenes": [{"seconds": x} for x in secs]}, length)
+    off = off_length({"style": style, "scenes": [{"seconds": x} for x in secs]}, length)
     if off is None:
         return None
     now = " + ".join(f"{x:g}" for x in secs)
