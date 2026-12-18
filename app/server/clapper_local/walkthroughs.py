@@ -36,6 +36,7 @@ class Walkthroughs:
     walkthrough) and the page's key."""
 
     no_key_text = NO_KEY
+    api_base = PREFIX  # the logo addresses it hands out are under /api/wt
 
     def __init__(self, home: Path, key: Callable[[], str | None]) -> None:
         self.home = home

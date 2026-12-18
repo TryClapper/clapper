@@ -73,6 +73,12 @@ def claude_key(ctx: Ctx) -> str | None:
     return own() if callable(own) else Keys(ctx.home).get("anthropic")
 
 
+def api_of(ctx: Ctx) -> str:
+    """Where this host serves this API (Clapper Open Source's page: ``/api/wt``), for the addresses it hands out
+    (a chat's logo)."""
+    return str(getattr(ctx, "api_base", "") or "/api")
+
+
 def no_key(ctx: Ctx) -> str:
     """What to say when there's no key: where this host's page takes it."""
     return str(getattr(ctx, "no_key_text", "") or NO_KEY)
@@ -169,7 +175,7 @@ def _cost(folder: Path) -> float | None:
     return round(float(got["usd"]), 4) if got and "usd" in got else None
 
 
-def messages_of(folder: Path) -> list[dict[str, Any]]:
+def messages_of(folder: Path, api: str = "/api") -> list[dict[str, Any]]:
     """What the person typed, then the run's events as the Agent's messages (the cards its screen draws)."""
     run = _json(folder / "run.json")
     rows = _rows(folder)
@@ -219,8 +225,9 @@ def messages_of(folder: Path) -> list[dict[str, Any]]:
                          "detail": r.get("text", ""), "options": r.get("options") or None}})  # fmt: skip
         elif kind == "progress" and d.get("brand"):
             b = brands.load(folder)
-            logo = f"/api/agent/chats/{folder.name}/logo" if b.get("logo") else None
+            logo = f"{api}/agent/chats/{folder.name}/logo" if b.get("logo") else None
             msgs.append({**base, "kind": "brand", "body": {"state": "ready", "detail": None, "logo_url": logo,
+                         "name": b.get("name") or None,
                          "colors": [b["primary"], b["background"], b["text"]], "font": b.get("font") or None,
                          "screenshots": None, "page_url": None}})  # fmt: skip
         elif kind == "progress":
@@ -306,7 +313,7 @@ def brand_rows(ctx: Ctx) -> dict[str, Any]:
         mine = _override(ctx.home, host)
         seen[host] = {
             "id": host, "name": mine.get("name") or b.get("name") or host, "website": str(run.get("url") or ""),
-            "host": host, "logoUrl": f"/api/agent/chats/{f.name}/logo" if b.get("logo") else None,
+            "host": host, "logoUrl": f"{api_of(ctx)}/agent/chats/{f.name}/logo" if b.get("logo") else None,
             "logoDarkUrl": None, "background": mine.get("background") or b["background"],
             "text": mine.get("text") or b["text"], "accent": mine.get("primary") or b["primary"],
             "font": mine.get("font") or b.get("font") or "", "siteFont": b.get("font") or None,
@@ -565,7 +572,7 @@ def start_chat(ctx: Ctx, text: str) -> tuple[int, Any]:
     stop = _go_on(ctx, folder, chat)
     if stop is not None:
         return stop
-    return 200, {"chat": chat_of(folder), "messages": messages_of(folder)}
+    return 200, {"chat": chat_of(folder), "messages": messages_of(folder, api_of(ctx))}
 
 
 def again(ctx: Ctx, folder: Path) -> tuple[int, Any]:
@@ -665,7 +672,7 @@ def route(method: str, path: str, body: dict[str, Any], ctx: Ctx) -> tuple[int, 
             if folder is None:
                 return err(404, "not_found", "No such chat.")
             if len(parts) == 4 and method == "GET":
-                return 200, {"chat": chat_of(folder), "messages": messages_of(folder)}
+                return 200, {"chat": chat_of(folder), "messages": messages_of(folder, api_of(ctx))}
             if parts[4:] == ["messages"] and method == "POST":
                 return say(ctx, folder, str(body.get("text") or ""))
             if len(parts) == 7 and parts[4] == "messages" and parts[6] == "answer" and method == "POST":
