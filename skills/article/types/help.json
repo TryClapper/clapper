@@ -1,0 +1,21 @@
+{
+  "id": "help",
+  "name": "Help article",
+  "description": "A full help-centre article: overview, access, prerequisites, steps, validation, troubleshooting, FAQs",
+  "voice": "Plain, exact help-centre English. Second person ('you'), present tense, short sentences. Name buttons, menus and fields exactly as they appear on screen, in bold. No marketing words.",
+  "length": "Long and complete: every section, each as long as the material allows. Steps are numbered.",
+  "shots": "One screenshot for each step that changes the screen, under the step it shows; none in sections with nothing to show.",
+  "sections": [
+    {"title": "Article information", "guide": "A short table: Title, Category, Module, Article type (Help article), Owner. Fill what the material says; write 'Add: ...' for the rest."},
+    {"title": "Overview", "guide": "Purpose, what the feature does, and when someone would use it (use case). Two or three short paragraphs."},
+    {"title": "Access & eligibility", "guide": "Permission levels or roles, subscription plans, account access and add-ons needed. Only what the material shows; else 'Add: ...' lines."},
+    {"title": "Prerequisites", "guide": "Dependencies, integrations and configuration that must be in place first, as a list."},
+    {"title": "Step-by-step instructions", "guide": "Numbered steps: where to go (navigation), what to click or type (actions), and what each field means (field descriptions). A screenshot under each step that changes the screen."},
+    {"title": "Validation & verification", "guide": "How the product checks the input (input validation, system validation) and how the person can tell it worked (success checks)."},
+    {"title": "What happens after completion", "guide": "What the system does next: processing, activation, notifications, and the impact on users or data."},
+    {"title": "Troubleshooting & common issues", "guide": "A list of likely errors, each with its cause and how to fix it. Only problems the material supports; else 'Add: ...'."},
+    {"title": "Limitations & important notes", "guide": "Restrictions, thresholds and known limitations, as a list."},
+    {"title": "FAQs", "guide": "Four to six questions a new user would ask, each with a short answer from the material."},
+    {"title": "Related articles", "guide": "Titles of related help articles the reader may want next, as a list of plain titles (no links)."}
+  ]
+}

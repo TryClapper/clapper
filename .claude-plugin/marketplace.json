@@ -1,6 +1,6 @@
 {
   "name": "clapper",
-  "description": "Clapper Open Source: walkthroughs, tutorials and how-to videos of your web app, and launch videos from your website, made on your own computer.",
+  "description": "Clapper Open Source: walkthroughs, tutorials and how-to videos of your web app, help articles of the same steps, and launch videos from your website, made on your own computer.",
   "owner": {
     "name": "Clapper",
     "url": "https://tryclapper.co"
@@ -9,7 +9,7 @@
     {
       "name": "clapper",
       "source": "./",
-      "description": "Walkthroughs, tutorials and how-to videos of your web app, and launch videos from your website, made on your computer."
+      "description": "Walkthroughs, tutorials and how-to videos of your web app, help articles of the same steps, and launch videos from your website, made on your computer."
     }
   ]
 }

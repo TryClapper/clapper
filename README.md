@@ -6,6 +6,8 @@ Make product videos on your own computer, with your own Claude:
   "how to set up billing", "how to export a report". Your app opens in a browser window on your computer, you
   log in yourself, and Claude finds the steps, records them and narrates them. You get a step-by-step video
   guide with a title, chapters, a pointer and click marks, zooms, captions and a voice in time with each click.
+- **Articles** of the same steps, in Claude Code: a help article, how-to, changelog, release notes or training
+  doc, written from the recording, with a screenshot for each step and the clicked element boxed and numbered.
 - **Launch videos** from your product's website. Claude reads the site, writes a hook, problem, fix story,
   builds animated scenes in your site's own colours, fonts and logo, and renders an mp4 with music and sound
   effects.
@@ -21,16 +23,17 @@ make a launch video for mysite.com
 ```
 
 **Open core.** The code here (the plugin, the local page, the video kit, the engines and the walkthrough app)
-is open source. Walkthroughs need nothing from us: everything they follow is in this repo. For launch videos,
-the instructions Claude follows (the skill, the story writing, "Ask for a fix" and the Pile, Tangle and Dilemma
-style guides) are run by Clapper: the plugin and the page fetch them from tryclapper.co each time they need
-them, so they're always the current ones. That's why **Clapper needs an internet connection to make a launch
-video**; without one, the page and the plugin say so and stop. Only the name of the piece being fetched is sent
-(for example "skill"): never your site, your key, your story or anything about you.
+is open source. Walkthroughs and articles need nothing from us: everything they follow is in this repo,
+including the article's writing rules and its five types (`skills/article/`). For launch videos, the
+instructions Claude follows (the skill, the story writing, "Ask for a fix", the Pile, Tangle and Dilemma style
+guides) are run by Clapper: the plugin and the page fetch them from tryclapper.co each time they need them, so
+they're always the current ones. That's why **Clapper needs an internet connection to make a launch video**;
+without one, the page and the plugin say so and stop. Only the name of the piece being fetched is sent (for
+example "skill"): never your site, your key, your story or anything about you.
 
 ## Quick start
 
-**In Claude Code (the plugin).** Add the plugin, then ask for a video:
+**In Claude Code (the plugin).** Add the plugin, then ask for a video or an article:
 
 ```
 /plugin marketplace add TryClapper/clapper
@@ -39,6 +42,11 @@ video**; without one, the page and the plugin say so and stop. Only the name of 
 
 Then type `make a walkthrough of inviting a teammate on app.mysite.com`, `make a how-to video for exporting
 a report`, or `make a launch video for mysite.com`. Claude checks your tools first and says what's missing.
+For an article, type `write a help article on inviting a teammate on app.mysite.com`.
+
+If you installed the earlier walkthrough plugin (`clapper-walkthrough@clapper-walkthrough`), remove it first
+with `/plugin uninstall clapper-walkthrough@clapper-walkthrough`: both bring a `walkthrough-video` skill and a
+`clapper-walkthrough` server, and two of each confuse Claude.
 
 **On a local page (no Claude Code needed).** Clone the repo and start it:
 
@@ -71,6 +79,10 @@ fetches the browser walkthroughs use (Playwright's Chromium). It runs on macOS a
    chapters, a pointer and click marks, zooms, captions and the voice in time with each click. The voice is
    your computer's own; Kokoro (more natural, about 1 GB) or ElevenLabs on your own key are options.
 
+In Claude Code, Claude asks once whether you have a spec, notes or a doc for the task: paste it or give the
+file. It can help Claude find its way through the app (where a feature is, what to enter), and the narration
+uses its words and reasons; the steps are still only what Claude did in the app.
+
 ### What one looks like
 
 Inviting a teammate in [RubricHQ](https://rubrichq.io) (0:31), made with the hosted app: title card, the four
@@ -86,6 +98,33 @@ key, and each walkthrough shows what it cost.
 Your saved login (the browser's cookies for that app) stays in `~/.clapper-walkthrough/profiles`, encrypted
 with a key only on this computer, and is deleted 2 hours after its last use. A walkthrough's folder holds your
 app's pages as recorded: share the mp4, not the folder, and use a test account for public videos.
+
+## Articles
+
+In Claude Code, ask for an article of a task in your app, or of a walkthrough you've already made:
+
+```
+write a help article on inviting a teammate on app.mysite.com
+write release notes from my last walkthrough
+```
+
+For a new task, the first steps are a walkthrough's (open the app, log in yourself, find the steps, record
+them), with no voice. Claude then looks at a screenshot of each step and writes the article. You get a folder
+with `article.md` and its screenshots, each clicked element boxed and numbered to match its step. The article
+says only what the recording shows; where it needs something the recording doesn't (a plan, a role), it leaves
+a line starting "Add:" for you to fill in. For a new task, Claude then asks once whether you want the video
+of the same steps too. If you have a spec, notes or a doc for the task, paste it or give Claude the file (it
+asks once): the article takes the why, the product's own terms and what to know first from it, while the steps
+stay the recorded ones.
+
+There are five types: help, how-to (the default), changelog, release notes and training. Say which one you
+want. The writing rules and the types are in the plugin (`skills/article/instructions.md` and
+`skills/article/types/`): nothing is fetched to write an article.
+
+`article.md` is plain Markdown. Read it before you put it into a site that runs template or MDX expressions
+(`{…}`): Clapper doesn't change those.
+
+The hosted app adds the editor, other languages, share pages, PDF and diagrams.
 
 ## Launch videos
 
@@ -142,8 +181,9 @@ more. This is what each one has:
 | Newspaper and article cards, clippings | No | Yes |
 | Hook, problem, fix with the product walkthrough | No | Yes |
 | Walkthrough videos of your web app (you log in, it records the steps and narrates them) | Yes, in a browser on your computer, with your computer's own voice (Kokoro or ElevenLabs on your own key if you like) | Yes, in our browser: nothing to install |
+| Written articles from the steps (help, how-to, changelog, release notes, training) | Yes: a folder with the Markdown and its screenshots; give your spec, notes or a doc and it uses them | Yes, with the editor, other languages, share pages, PDF and diagrams |
 | Teams, notify (Slack, webhooks), API and MCP | No | Yes |
-| What you need | Node, ffmpeg and Python on your computer, and an internet connection (Clapper sends the video instructions) | A web browser |
+| What you need | Node, ffmpeg and Python on your computer, and for a launch video an internet connection (Clapper sends its instructions) | A web browser |
 | Who pays for the AI | You, on your own Claude key or Claude Code login | Included in your credits: no Claude account needed |
 
 ## Your key stays on your computer
@@ -154,7 +194,7 @@ into a video folder or a log. The page listens on `127.0.0.1` only. Each start m
 only the browser it opens holds, so no other program on your computer can use the page to spend your key (to
 open the page by hand, start it with `CLAPPER_TOKEN=<a secret of yours>` and open
 `http://127.0.0.1:4317/?token=<that secret>`). Nothing about you is sent to us: there's no telemetry and no
-account, and fetching the instructions sends only the piece's name.
+account, and fetching a launch video's instructions sends only the piece's name.
 
 Claude works inside each video's own folder. It runs only the kit's own scripts, Remotion and ffmpeg, never
 installs anything, and treats the text on your site as data, not instructions.
@@ -163,6 +203,8 @@ installs anything, and treats the text on your site as data, not instructions.
 
 - `skills/walkthrough-video/`: the plugin's walkthrough skill (its tool server is `walkthrough/scripts/serve.sh`,
   which sets itself up on first use).
+- `skills/article/`: the plugin's article skill, with its writing rules (`instructions.md`) and its five types
+  (`types/`). It uses the walkthrough's tool server.
 - `skills/launch-video/` and `scripts/clapper_get.py`: the plugin's skill, which fetches Clapper's
   instructions and follows them, and the small script that fetches them, puts the kit's guides (KIT.md,
   DESIGN.md, STYLES.md) into each video's folder and works out where a stopped video left off.

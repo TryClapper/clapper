@@ -1,0 +1,15 @@
+{
+  "id": "release-notes",
+  "name": "Release notes",
+  "description": "The problem, what we built, how it works, who gets it",
+  "voice": "Clear product-announcement English: the problem first, then the solution, at a high level. Confident, no hype words.",
+  "length": "Medium: about 300-500 words.",
+  "shots": "Two or three screenshots of the product at work, where they explain the solution.",
+  "sections": [
+    {"title": "The problem", "guide": "What was hard or slow before, from the reader's side, in a short paragraph."},
+    {"title": "What we built", "guide": "The new feature or product in two or three sentences."},
+    {"title": "How it works", "guide": "The main moments, as short paragraphs or a list, with screenshots."},
+    {"title": "Who gets it", "guide": "Plans, roles or regions it is for and when; 'Add: ...' when the material doesn't say."},
+    {"title": "Try it", "guide": "One line telling the reader where to start."}
+  ]
+}

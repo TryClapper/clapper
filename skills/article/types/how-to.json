@@ -1,0 +1,15 @@
+{
+  "id": "how-to",
+  "name": "How-to",
+  "description": "Goal, before you start, one step a screenshot, result",
+  "voice": "Friendly and direct, second person, imperative steps ('Click **Invite**'). Bold the exact names of buttons and fields.",
+  "length": "Short: as many steps as the video shows, one or two sentences each.",
+  "shots": "One screenshot under each step that changes the screen.",
+  "sections": [
+    {"title": "Goal", "guide": "One or two sentences: what the reader will have done by the end, and why it helps."},
+    {"title": "Before you start", "guide": "What the reader needs first (role, plan, data, settings), as a short list; 'Add: ...' for what the material doesn't say."},
+    {"title": "Steps", "guide": "Numbered steps in the order the video does them, each with its screenshot."},
+    {"title": "Result", "guide": "What the reader sees when it worked."},
+    {"title": "Next", "guide": "One or two things they may want to do next.", "optional": true}
+  ]
+}

@@ -99,6 +99,21 @@ def slug(text: str) -> str:
     return s[:48] or "walkthrough"
 
 
+LOGIN_HANDOFF = (
+    "Tell the person this in the chat now, as text, before you call wait_for_person (it blocks, and "
+    'the chat stays silent while it waits): "A Chromium window is open on the login screen. Log in '
+    "there yourself (password, code or single sign-on: nothing you type is read). If you get an emailed "
+    "sign-in link, paste it here.\" Then call wait_for_person until they're in; a link they paste goes "
+    "in answer(choice='link', link=...)."
+)
+"""open_app's answer on a login screen: the hand-off goes to the chat before the blocking wait"""
+
+
+def recorded(seconds: float) -> str:
+    """record_take's answer once the take is made: both next steps, for a video or an article"""
+    return f"Recorded: {round(seconds, 1)} s. Next: script_windows for a video, or article_material for an article."
+
+
 class Run:
     def __init__(
         self,
@@ -224,12 +239,7 @@ class Run:
         )
         if login_kinds(await page.content(), page.url):
             self._ask_login()
-            return (
-                'Tell the person: "A Chromium window is open on the login screen. Log in there yourself (password, '
-                "code or single sign-on: nothing you type is read). If you get an emailed sign-in link, paste it here."
-                "\" Then call wait_for_person until they're in; a link they paste goes in "
-                "answer(choice='link', link=...)."
-            )
+            return LOGIN_HANDOFF
         self.logged_in = True
         await self._save_login()
         self.progress("explore", "Finding the steps")
@@ -643,7 +653,7 @@ class Run:
                 "The take ended on a page still loading: " + "; ".join(problems) + ". Call record_take again."
             )
         events_json = json.loads((self.folder / "events.json").read_text())
-        return f"Recorded: {round(events_json[-1]['t'], 1)} s. Now call script_windows."
+        return recorded(events_json[-1]["t"])
 
     def script_windows(self) -> dict[str, Any]:
         steps = Steps.load(self.folder / "steps.json")

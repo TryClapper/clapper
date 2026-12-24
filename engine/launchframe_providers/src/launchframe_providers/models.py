@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from typing import Any, Final, Literal
 
 Provider = Literal["anthropic", "openrouter"]
-Action = Literal["story", "video", "fix", "check", "helper", "intent", "writeup"]
+Action = Literal["story", "video", "fix", "check", "helper", "intent"]
 
 OPENROUTER_BASE: Final = "https://openrouter.ai/api"
 OPENROUTER_KEY_ENV: Final = "OPENROUTER_API_KEY"
@@ -56,7 +56,6 @@ ACTIONS: Final[dict[Action, str]] = {
     "check": "Checking a story the person changed",
     "helper": "Small helpers (picking the words to highlight in a scene's images and cards)",
     "intent": "Reading what the person asks for in the Agent chat (charged with the job it starts)",
-    "writeup": "Writing up a finished video (a help page, how-to, changelog...)",
 }
 DEFAULTS: Final[dict[Action, str]] = {
     "story": "claude-sonnet-5-5",  # 2026-12-06: launch videos on Sonnet (cost); Opus stays a choice
@@ -65,7 +64,6 @@ DEFAULTS: Final[dict[Action, str]] = {
     "check": "claude-sonnet-5-5",
     "helper": "claude-sonnet-5-5",
     "intent": "claude-haiku-5-5",
-    "writeup": "claude-sonnet-5-5",
 }
 
 

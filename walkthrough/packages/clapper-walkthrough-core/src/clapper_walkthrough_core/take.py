@@ -346,6 +346,11 @@ def write_events(path: Path, events: list[Event]) -> None:
     path.write_text(json.dumps([asdict(e) for e in events], indent=2, ensure_ascii=False))
 
 
+def read_events(path: Path) -> list[Event]:
+    """The events :func:`write_events` wrote."""
+    return [Event(**e) for e in json.loads(path.read_text())]
+
+
 LEAD_S: Final = 0.3
 """the take starts this long after the sync mark, so no magenta frame survives"""
 

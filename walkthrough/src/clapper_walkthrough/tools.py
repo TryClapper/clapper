@@ -14,6 +14,8 @@ import os
 from pathlib import Path
 from typing import Any
 
+from clapper_walkthrough_core import article
+from clapper_walkthrough_core import folder as take_files
 from mcp.server.mcpserver import MCPServer
 
 from . import web
@@ -95,6 +97,35 @@ def _text(res: dict[str, Any], run: Run) -> str:
     return f"Refused: {text}" if res.get("is_error") else text
 
 
+NO_TAKE = "There is no recorded take to write from yet: record the steps first (record_take), then ask again."
+
+
+def _article_run(session: Session, folder: str) -> Path:
+    """The folder the article is made from: the one named (only inside this tool server's own output
+    folder), else the current run's (refused while it holds no whole take: never an older recording in its
+    place), else, with no run open, the newest take there."""
+    out = session.out.resolve()
+    if folder:
+        try:
+            run_dir = Path(folder).expanduser().resolve()
+        except (OSError, RuntimeError, ValueError):
+            raise article.ArticleError("That folder can't be read.") from None
+        if not run_dir.is_dir() or run_dir == out or not run_dir.is_relative_to(out):
+            raise article.ArticleError(f"Only a folder of recordings inside {out} can be used.")
+        return run_dir
+    run = session.run
+    if run is not None:
+        if not all(
+            (run.folder / n).is_file() for n in (take_files.TAKE, take_files.EVENTS, take_files.STEPS)
+        ):
+            raise article.ArticleError(NO_TAKE)
+        return run.folder.resolve()
+    newest = article.newest_take(out)
+    if newest is None:
+        raise article.ArticleError(NO_TAKE)
+    return newest.resolve()
+
+
 def build(session: Session) -> MCPServer:
     server = MCPServer(
         name="clapper-walkthrough",
@@ -102,7 +133,8 @@ def build(session: Session) -> MCPServer:
             "Make a walkthrough video of a web app, everything told and asked in the chat: open_app, let the person "
             "log in (wait_for_person), explore with the browser tools, ask the person in the chat when a tool says "
             "so and pass their answer with answer, finish with chapters, record_take, script_windows, fit_script, "
-            "make_video (it opens the video in the player by itself)."
+            "make_video (it opens the video in the player by itself). "
+            "For a written article of the same steps: article_material, write it, save_article."
         ),
     )
 
@@ -112,14 +144,16 @@ def build(session: Session) -> MCPServer:
 
     @server.tool()
     async def open_app(url: str, task: str) -> str:
-        """Open the web app in a browser window on this machine for the task ("invite a teammate"). If it shows a
-        login screen, the person logs in themselves in that window: call wait_for_person."""
+        """Open the web app in a browser window on this machine for the task: a few plain words ("invite a
+        teammate"). What to type, or what not to press, goes in the steps, not in the task. If it shows a login
+        screen, the person logs in themselves in that window: call wait_for_person."""
         return await session.open_app(url, task)
 
     @server.tool()
     async def wait_for_person(timeout_s: int = 60) -> str:
         """Wait while the person logs in in the browser window (up to timeout_s), or get the question that is
-        waiting for them (ask it in the chat, then pass their answer with answer)."""
+        waiting for them (ask it in the chat, then pass their answer with answer). It blocks: tell the person
+        what open_app said to tell them, in the chat, before the first call."""
         return await session.need().wait_for_person(float(min(max(timeout_s, 5), 600)))
 
     @server.tool()
@@ -234,6 +268,45 @@ def build(session: Session) -> MCPServer:
             + (f' and this one line: "All your walkthroughs: {studio}"' if studio else "")
             + ". open_video(reveal=true) shows its folder if they ask."
         )
+
+    @server.tool()
+    async def article_material(folder: str = "") -> str:
+        """The recorded steps as material for a written article: what each step is for, and one screenshot per
+        step (one line each: where its picture is; look at it). Write the article in Markdown with the pictures
+        as ![caption](shot:N), then call save_article. folder: only to use another recording than the latest."""
+        import asyncio
+
+        try:
+            run_dir = _article_run(session, folder)
+            shots = await asyncio.to_thread(article.step_shots, run_dir)
+            text = article.material_text(run_dir, shots)
+        except article.ArticleError as e:
+            return f"Refused: {e}"
+        lines = [f"shot:{s.n} is in {run_dir / article.FOLDER / s.small}" for s in shots]
+        return "\n".join([f"From the recording in {run_dir}:", text, *lines])
+
+    @server.tool()
+    async def save_article(
+        markdown: str,
+        keep_boxes: list[dict[str, Any]] | None = None,
+        badges: list[dict[str, Any]] | None = None,
+        folder: str = "",
+    ) -> str:
+        """Save the article you wrote (after article_material) as article.md with its pictures in the recording's
+        article folder, and show that folder. keep_boxes: the boxes to draw, each {shot, box} (a screenshot's
+        number and a box's letter from article_material); badges: each {shot, step} (a screenshot's number and
+        the number, 1 to 99, of the step it shows in your article), so its kept box carries that number.
+        folder: as in article_material."""
+        import asyncio
+
+        try:
+            run_dir = _article_run(session, folder)
+            path = await asyncio.to_thread(article.save, run_dir, markdown, keep_boxes or [], badges or [])
+        except article.ArticleError as e:
+            return f"Refused: {e}"
+        if os.environ.get("CLAPPER_WALKTHROUGH_OPEN", "1") != "0":
+            play(path, reveal=True)
+        return f"The article is in {path}."
 
     @server.tool()
     def brand_of_app() -> str:

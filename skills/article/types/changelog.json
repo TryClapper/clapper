@@ -1,0 +1,13 @@
+{
+  "id": "changelog",
+  "name": "Changelog",
+  "description": "A headline and up to 5 short lines of what changed",
+  "voice": "Brief release-log English. Each item starts with what the user can now do, not with how it was built.",
+  "length": "Very short: a headline, one-sentence summary, at most five one-line items.",
+  "shots": "At most one screenshot, of the main change.",
+  "sections": [
+    {"title": "Headline", "guide": "The article's title names the change ('Invite teammates from Settings'), followed by one sentence summary."},
+    {"title": "What's new", "guide": "Up to five bullet points, one line each, the most useful first."},
+    {"title": "Improved and fixed", "guide": "Up to three short bullets of smaller changes, only if the material shows any.", "optional": true}
+  ]
+}

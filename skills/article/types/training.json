@@ -1,0 +1,16 @@
+{
+  "id": "training",
+  "name": "Training lesson",
+  "description": "What you'll learn, walkthrough, practice, check yourself",
+  "voice": "A patient teacher: explain why before how, define new terms the first time, second person.",
+  "length": "Medium: a lesson someone finishes in five to ten minutes.",
+  "shots": "Screenshots where they help understanding, under the idea they show.",
+  "sections": [
+    {"title": "What you'll learn", "guide": "Three or four learning goals as a list."},
+    {"title": "Why it matters", "guide": "The problem this solves, in a short paragraph."},
+    {"title": "Walkthrough", "guide": "The ideas or steps in order, with screenshots."},
+    {"title": "Practice", "guide": "One or two short exercises the reader can do in the product."},
+    {"title": "Check yourself", "guide": "Three short questions with their answers."},
+    {"title": "Summary", "guide": "Three or four bullet points to remember."}
+  ]
+}
