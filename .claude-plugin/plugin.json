@@ -1,7 +1,7 @@
 {
   "name": "clapper",
   "displayName": "Clapper Open Source",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Make walkthroughs, tutorials and how-to videos of any task in your web app, written help articles of the same steps, and launch videos from your product's website, on your own computer: Claude finds the steps or writes the story, you log in to your app yourself, and it renders the mp4 or writes the article.",
   "author": {
     "name": "Clapper",

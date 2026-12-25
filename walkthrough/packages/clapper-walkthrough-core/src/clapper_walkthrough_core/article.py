@@ -57,8 +57,42 @@ MAX_PICTURES: Final = 64
 MAX_AT_S: Final = 24 * 60 * 60
 """the latest a screenshot can be cut in a take (a listed time past it was not written by this tool)"""
 
-_IMG: Final = re.compile(r"!\[([^\]\n]*)\]\(([^)\s]*)\)")
-_HTML_IMG: Final = re.compile(r"<img\b[^>]*>", re.I)
+_CAPTION_END: Final = re.compile(r"[\]\n]")
+_CAPTION_MARKS: Final = re.compile(r"[\\\[\]`<]")
+"""what could make a renderer end a kept picture's caption somewhere else (an escaped ``]``, an opened ``[``,
+code, a tag) and so read a later target as the picture's: written as a space"""
+_IMG_TARGET: Final = re.compile(r"\]\(([^)\n]{0,700})\)")
+"""the ``](target)`` that ends a picture written on one line (bounded, so many ``![`` before one ``]`` cost a
+fixed scan each)"""
+
+
+def _each_picture(md: str, picture: Callable[[str, str | None], str]) -> str:
+    """``md`` with every ``![`` (and any more ``!`` before it) replaced by ``picture(caption, target)``'s
+    answer: the whole ``![caption](target)`` when it is written on one line, else just the ``![`` (target
+    ``None``). The end of a caption is found once for all the ``![`` before it, so the pass is linear."""
+    out: list[str] = []
+    i, size, end = 0, len(md), -1
+    while (j := md.find("![", i)) >= 0:
+        a, k = j, j + 2
+        while a > i and md[a - 1] == "!":
+            a -= 1
+        if end < k:
+            found = _CAPTION_END.search(md, k)
+            end = found.start() if found else size
+        m = _IMG_TARGET.match(md, end) if end < size and md[end] == "]" else None
+        out.append(md[i:a])
+        if m is None:
+            out.append(picture("", None))
+            i = k
+        else:
+            out.append(picture(md[k:end], m[1]))
+            i = m.end()
+    out.append(md[i:])
+    return "".join(out)
+
+
+_HTML_IMG: Final = re.compile(r"<img\b(?:[^>]{0,2000}>)?", re.I)
+"""every ``<img``, and the whole tag when it closes within 2000 characters (bounded: linear)"""
 _IMG_TAG: Final = re.compile(r"<img", re.I)
 _SHOT_END: Final = re.compile(r"\]\((shot:\d+)\)")
 _SHOT_IN_CAPTION: Final = re.compile(r"\(shot:\d+\)")
@@ -225,23 +259,34 @@ def clean_markdown(
     extra: Callable[[str], str] | None = None,
     keep: frozenset[str] = frozenset(),
 ) -> tuple[str, list[int]]:
-    """``md`` with only screenshots that exist (``shot:N``, each once); every other picture is dropped, except
-    one whose target is in ``keep`` (kept as it is). ``extra`` is a further pass over the text (for blocks
-    the caller checks itself). Returns it and the shots used, in order."""
+    """``md`` with only screenshots that exist (``shot:N``, each once; square brackets in a caption made
+    parentheses); every other picture is dropped, except one whose target is in ``keep`` (kept as it is).
+    That holds for every way of writing one: with a title, in angle brackets, as ``<img``, and a reference
+    (``![a][r]``) or a ``![`` that is no whole picture on its line loses its ``!``, so it is a link at most.
+    ``extra`` is a further pass over the text (for blocks the caller checks itself). Returns it and the shots
+    used, in order. Linear in the text's length."""
     used: list[int] = []
 
-    def picture(m: re.Match[str]) -> str:
-        ref = m.group(2)
+    def picture(caption: str, ref: str | None) -> str:
+        if ref is None:  # no picture written whole on this line (a reference, a broken one): a link at most
+            return "["
+        caption = _CAPTION_MARKS.sub(" ", caption)
         if ref in keep:
-            return m.group(0)
+            return f"![{caption}]({ref})"
         if ref.startswith("shot:") and ref[5:].isdigit():
             n = int(ref[5:])
             if n in known and n not in used:
                 used.append(n)
-                return f"![{m.group(1).strip()}](shot:{n})"
+                return f"![{caption.strip()}](shot:{n})"
         return ""
 
-    out = _HTML_IMG.sub("", _IMG.sub(picture, md))
+    def tag(m: re.Match[str]) -> str:
+        # taking it out must not join what is on its two sides into a new tag or picture (``<im<img>g``)
+        text, a, b = m.string, m.start(), m.end()
+        open_side = a == 0 or text[a - 1].isspace() or b == len(text) or text[b].isspace()
+        return "" if open_side else " "
+
+    out = _HTML_IMG.sub(tag, _each_picture(_flatten_shot_captions(md), picture))
     if extra is not None:
         out = extra(out)
     out = re.sub(r"\n{3,}", "\n\n", out).strip() + "\n"
@@ -529,7 +574,7 @@ def save(
     entry ``{shot, step}`` carries that step's number, 1 to 99), and the screenshots listed in
     :data:`SHOTS` that are not used, and their small copies, removed. Returns the path of ``article.md``.
     An article over :data:`MAX_CHARS` characters or with more than :data:`MAX_PICTURES` ``![`` and ``<img``
-    together is refused (each costs :func:`clean_markdown` a scan of the rest of its line or text)."""
+    together is refused."""
     if len(markdown) > MAX_CHARS or markdown.count("![") + len(_IMG_TAG.findall(markdown)) > MAX_PICTURES:
         raise ArticleError(TOO_LONG)
     out = _article_folder(run_dir)
@@ -538,9 +583,7 @@ def save(
         raise ArticleError(LINKED)
     listed = _read_shots(run_dir)
     shots = {s.n: s for s in listed}
-    # the open writer's own step: a caption with brackets keeps its picture (the hosted writer, which shares
-    # clean_markdown, is unchanged)
-    text, used = clean_markdown(_flatten_shot_captions(markdown), known=set(shots))
+    text, used = clean_markdown(markdown, known=set(shots))
     numbered = {
         a: z
         for b in badges

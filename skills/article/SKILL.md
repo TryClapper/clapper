@@ -16,7 +16,7 @@ never type it. The tools enforce the rules that matter; when one refuses, don't 
 
 Something the person already has can make the article better: a spec, notes, a doc, release notes or a help
 page. Ask once, in plain words:
-*"Do you have a spec, notes or a doc for this I should use? Paste it or give me the file, or say no."*
+*"Do you have a spec, notes, a doc or anything else for this I should use? Add it (paste it or give me the file), or say skip and I'll work from the app alone."*
 
 - When you record the steps here (stage 3), this skill asks it, not the walkthrough skill: it speaks first.
   **Your first action**, when their request came with no document and they haven't said they have none, is to
@@ -25,7 +25,7 @@ page. Ask once, in plain words:
   log in, they log in there themselves and you carry on once they're in (you never ask for or type a password
   or code); and then the question above, word for word. If their request left out the app's address or the
   task, ask for it in that same message, not as another stop. Carry on with their next message, whatever it
-  says: a document, a "no" or anything else is the answer. That is the one time, not once per skill: when you
+  says: a document, a "skip" or anything else is the answer. That is the one time, not once per skill: when you
   follow the walkthrough skill, don't stop for it again.
 - From a walkthrough already made: ask it on its own, before you write, and wait for their answer. That is
   the one stop on this path.
@@ -36,7 +36,7 @@ page. Ask once, in plain words:
   skill says). A web link: don't open it; ask them to paste the text or give you the file.
 - If you can't read it (the file isn't there, or the Read tool can't open it), tell them in one sentence and
   write from the recording.
-- A "no", or an answer that isn't a document: write from the recording alone and don't bring it up again.
+- A "skip" or a "no", or an answer that isn't a document: write from the recording alone and don't bring it up again.
 
 ## 1. The writing rules
 

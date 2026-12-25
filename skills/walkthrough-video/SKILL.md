@@ -21,9 +21,9 @@ with one short message and end your turn there, with no tool call in it. In your
 open the app in a browser window on their computer and find the steps; that if the app asks them to log in,
 they log in there themselves and you carry on once they're in (you never ask for or type a password or
 code); and then, word for word:
-*"Do you have a spec, notes or a doc for this I should use? Paste it or give me the file, or say no."*
+*"Do you have a spec, notes, a doc or anything else for this I should use? Add it (paste it or give me the file), or say skip and I'll work from the app alone."*
 If you don't have the app's address or the task yet, ask for them in the same message. Carry on with their
-next message, whatever it says: a document, a "no" or anything else is the answer.
+next message, whatever it says: a document, a "skip" or anything else is the answer.
 
 - Don't ask when their request already gave one or said there's none: then there is no stop, and you go
   straight on. Never ask twice in a run (also when another skill sent you here: it's asked once in all, by
@@ -32,7 +32,7 @@ next message, whatever it says: a document, a "no" or anything else is the answe
   tool as soon as you have it. A web link: don't open it; ask them to paste the text or give you the file.
 - If you can't read it (the file isn't there, or the Read tool can't open it), tell them in one sentence and
   write from the steps.
-- A "no", or an answer that isn't a document: write from the steps alone and don't bring it up again.
+- A "skip" or a "no", or an answer that isn't a document: write from the steps alone and don't bring it up again.
 
 While you find the steps (stage 4), the document may help you find your way through the app: where the
 feature is, what to enter, the product's own names for things. The recording still decides what the steps
